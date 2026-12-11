@@ -10,3 +10,4 @@ kiln_py/_C*.so
 .pytest_cache/
 graphify-out/
 .claude/
+.DS_Store

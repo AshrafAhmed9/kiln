@@ -30,10 +30,9 @@ TEST(PagedKVCache,
      DoubleFreeingABlockThrowsInsteadOfSilentlyCorruptingRefCounts) {
   PagedKVCache cache(1, 4, 2, 1, 2);
   int64_t block = cache.AllocateBlock();
-  cache.DecRef(block);  // returns it to the pool -- ref count is now 0
+  cache.DecRef(block);  // ref count now 0, back in the pool
 
-  // Freeing it again is a caller bug (a double free). It must throw in
-  // every build, not just in debug builds where an assert() would fire.
+  // Double free must throw in every build, not just where assert() fires.
   EXPECT_THROW(cache.DecRef(block), std::runtime_error);
 }
 
@@ -41,13 +40,11 @@ TEST(PagedKVCache, RunningOutOfBlocksFailsClosedInsteadOfCrashing) {
   PagedKVCache cache(1, /*num_blocks=*/1, 2, 1, 2);
   EXPECT_NE(cache.AllocateBlock(), -1);
   EXPECT_EQ(cache.AllocateBlock(),
-            -1);  // the pool is empty -- reported, not crashed into
+            -1);  // pool empty
 }
 
-// A randomized test: run a long, seeded series of allocate and free
-// operations on the cache, and after each one check that the books still
-// balance. Every block is either free or owned by exactly the texts that
-// hold it, and no block is ever lost or duplicated.
+// Seeded random allocate/free run; after each step every block is free or
+// owned, never lost or duplicated.
 TEST(PagedKVCache, BookkeepingStaysConsistentUnderRandomOperations) {
   const int64_t num_blocks = 20;
   PagedKVCache cache(1, num_blocks, 4, 1, 2);
@@ -89,8 +86,7 @@ TEST(PagedSequence, ForkedSequenceSharesParentsBlocksWithoutCopying) {
 
   PagedSequence child = PagedSequence::Fork(parent);
 
-  // Forking shouldn't have allocated any new blocks -- it should just be
-  // sharing the parent's existing one.
+  // Fork shares the parent's block; no new allocation.
   EXPECT_EQ(child.block_table(), parent.block_table());
   EXPECT_EQ(cache.RefCount(parent.block_table()[0]), 2);
 
@@ -98,11 +94,8 @@ TEST(PagedSequence, ForkedSequenceSharesParentsBlocksWithoutCopying) {
   child.Release();
 }
 
-// The real correctness property of copy-on-write: after two sequences
-// fork from a shared prefix and then each write their own new token, each
-// one must see only its own new data -- and critically, the ORIGINAL
-// shared prefix data must still be exactly what it was, undisturbed by
-// either descendant's write.
+// Copy-on-write: two forks each write a token, each sees only its own, and the
+// shared prefix is untouched.
 TEST(PagedSequence, DivergingAfterForkNeverCorruptsTheOtherSequence) {
   PagedKVCache cache(
       1, 8, 4, 1,
@@ -128,15 +121,12 @@ TEST(PagedSequence, DivergingAfterForkNeverCorruptsTheOtherSequence) {
   std::memcpy(cache.K(0, c_block) + c_slot * 2, child_k, sizeof(child_k));
   child.CommitToken();
 
-  // Each sequence's own new token must be exactly what it wrote.
   const float* parent_second_token = cache.K(0, p_block) + p_slot * 2;
   EXPECT_FLOAT_EQ(parent_second_token[0], 100.0f);
   const float* child_second_token = cache.K(0, c_block) + c_slot * 2;
   EXPECT_FLOAT_EQ(child_second_token[0], -1.0f);
 
-  // Both sequences must still see the ORIGINAL shared first token,
-  // unaffected by either one's second write -- this is the entire promise
-  // copy-on-write exists to keep.
+  // Both still see the original shared first token.
   int64_t parent_first_block = parent.block_table()[0];
   int64_t child_first_block = child.block_table()[0];
   const float* parent_first_token = cache.K(0, parent_first_block);

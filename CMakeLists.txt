@@ -11,9 +11,8 @@ option(KILN_BUILD_CUDA "Build the CUDA kernel validation suite" OFF)
 set(KILN_CUDA_ARCHITECTURES "" CACHE STRING
     "CUDA compute capability, for example 75 for a T4 or 60 for a P100")
 
-# Apple's SDK includes a partial ICU header set.  When ICU comes from
-# Homebrew, prefer its complete headers so FindICU does not pair the SDK's
-# incomplete include directory with Homebrew's libraries.
+# Apple's SDK ships a partial ICU header set. Prefer Homebrew's full headers so
+# FindICU doesn't pair them with Homebrew's libraries.
 if(APPLE AND NOT ICU_INCLUDE_DIR)
   find_program(HOMEBREW_EXECUTABLE brew)
   if(HOMEBREW_EXECUTABLE)
@@ -39,9 +38,7 @@ endif()
 
 find_package(nlohmann_json 3.10 REQUIRED)
 
-# On macOS, Homebrew keeps ICU in its own folder that CMake does not search by
-# default. Point CMake at it (Apple Silicon and Intel locations) so a fresh
-# checkout configures without extra flags.
+# macOS: Homebrew's ICU isn't on CMake's search path (Apple Silicon and Intel paths).
 if(APPLE)
   foreach(prefix /opt/homebrew/opt/icu4c /usr/local/opt/icu4c)
     if(IS_DIRECTORY ${prefix})
@@ -51,9 +48,8 @@ if(APPLE)
 endif()
 find_package(ICU REQUIRED COMPONENTS i18n uc)
 
-# The compute layer (csrc/) -- everything below the
-# pybind11 boundary. Kept as its own static lib so tests link it directly,
-# without going through Python.
+# Compute layer, everything below the pybind11 boundary. Static lib so tests
+# link it without Python.
 add_library(kiln_cpp STATIC
   csrc/loader/safetensors.cpp
   csrc/tokenizer/bpe.cpp
@@ -72,12 +68,8 @@ add_library(kiln_cpp STATIC
 target_include_directories(kiln_cpp PUBLIC csrc)
 target_link_libraries(kiln_cpp PUBLIC nlohmann_json::nlohmann_json ICU::i18n ICU::uc)
 
-# This static library gets linked into the _C shared module (below) as
-# well as into the plain test binary. A static library built without
-# position-independent code links fine into a plain executable, but fails
-# on Linux when linked into a *shared* object -- which is exactly what
-# _C is. This worked by coincidence on macOS (where PIC isn't enforced the
-# same way) and only failed when first built on Linux.
+# Linked into the _C shared module as well as the test binaries, so it needs
+# PIC. Missing it only fails on Linux.
 set_target_properties(kiln_cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 if(KILN_BUILD_CUDA)
@@ -128,12 +120,11 @@ if(KILN_BUILD_PYBIND)
     FetchContent_MakeAvailable(pybind11)
   endif()
 
-  # The one file allowed to know about both sides of the pybind11 boundary.
+  # Only file that sees both sides of the pybind11 boundary.
   pybind11_add_module(_C csrc/bindings.cpp)
   target_link_libraries(_C PRIVATE kiln_cpp)
   if(KILN_BUILD_CUDA)
-    # Keep the public extension CPU-buildable while making the CUDA executor
-    # available in a CUDA build through the same audited pybind boundary.
+    # CUDA executor is bound only in CUDA builds; the default extension stays CPU-buildable.
     target_link_libraries(_C PRIVATE kiln_cuda)
     target_compile_definitions(_C PRIVATE KILN_BUILD_CUDA=1)
   endif()

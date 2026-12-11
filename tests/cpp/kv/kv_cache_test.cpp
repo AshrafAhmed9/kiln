@@ -11,8 +11,6 @@ TEST(KVCache, StartsEmpty) {
   EXPECT_EQ(cache.length(), 0);
 }
 
-// After writing 3 tokens and moving the cache's length forward by 3, the
-// numbers we just wrote should still be sitting exactly where we put them.
 TEST(KVCache, AppendedValuesAreReadableAfterAdvance) {
   KVCache cache(1, 8, 1, 2);
   float k[6] = {1, 2, 3, 4, 5, 6};  // 3 tokens, 2 numbers each
@@ -26,9 +24,7 @@ TEST(KVCache, AppendedValuesAreReadableAfterAdvance) {
   for (int i = 0; i < 6; ++i) EXPECT_FLOAT_EQ(stored_k[i], k[i]);
 }
 
-// Writing tokens in two separate steps (like a prompt, then one new word
-// generated after it) should place the second step's tokens right after
-// the first step's, not overwrite them.
+// A second write lands after the first, not over it.
 TEST(KVCache, SecondAppendGoesAfterFirst) {
   KVCache cache(1, 8, 1, 2);
   float k1[4] = {1, 2, 3, 4};  // 2 tokens

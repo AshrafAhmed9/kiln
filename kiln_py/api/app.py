@@ -1,20 +1,10 @@
-"""The web API: the front door of Kiln. It accepts requests in the same
-format as OpenAI's /v1/completions, so tools built for OpenAI (like the
-`openai` Python package) work unchanged. This file only takes requests in and
-sends answers out; the generating happens in kiln_py.runtime.generate, which
-calls the C++ model.
+"""OpenAI-compatible /v1/completions API. Generation lives in kiln_py.runtime.generate.
 
-Two backends, picked at startup by environment variable. Both serve one
-request at a time:
-
-- Default (no env vars set): a small, randomly-initialized toy model with a
-  byte-level placeholder tokenizer, so the API and its tests run without a
-  checkpoint. The shape of every request and response is real; the words
-  the model produces are not.
-- KILN_CHECKPOINT_DIR=<path to a real Llama-family HF checkpoint> (and
-  optionally KILN_DEVICE=cuda): loads real trained weights and a real BPE
-  tokenizer via kiln_py.api.real_checkpoint, on CPU or GPU depending on
-  KILN_DEVICE.
+One request at a time. The backend is picked by env var:
+- default: small random-weight toy model with a byte-level tokenizer, so the API
+  and tests run without a checkpoint. Response shapes are real, the text isn't.
+- KILN_CHECKPOINT_DIR=<HF Llama checkpoint>, optionally KILN_DEVICE=cuda: real
+  weights and BPE tokenizer via kiln_py.api.real_checkpoint.
 """
 from __future__ import annotations
 
@@ -37,10 +27,9 @@ app = FastAPI(title="Kiln", description="An LLM inference engine, built from scr
 
 
 def _build_toy_model_and_tokenizer():
-    """The small random-weight model and byte-level tokenizer served when no
-    checkpoint is set."""
+    """Toy model and byte-level tokenizer, used when no checkpoint is set."""
     config = _C.ModelConfig()
-    config.vocab_size = 256  # one token per possible raw byte -- see byte_tokenizer.py
+    config.vocab_size = 256  # one token per byte, see byte_tokenizer.py
     config.hidden_size = 32
     config.n_layers = 2
     config.n_heads = 4
@@ -93,10 +82,7 @@ def _sampler_config_from_request(request: CompletionRequest):
 
 @app.post("/v1/completions")
 def create_completion(request: CompletionRequest):
-    """The main endpoint: send a prompt, get generated text back. Matches
-    the shape of OpenAI's /v1/completions so existing OpenAI-client code
-    can be pointed at Kiln with nothing but a different base URL.
-    """
+    """Matches OpenAI's /v1/completions, so OpenAI clients work with a new base URL."""
     sampler_config = _sampler_config_from_request(request)
 
     if request.stream:
@@ -119,21 +105,11 @@ def create_completion(request: CompletionRequest):
 
 
 def _stream_completion(request: CompletionRequest, sampler_config):
-    """Generates one word at a time and sends each one to the client the
-    moment it's ready, instead of making the client wait for the entire
-    answer before seeing anything. This is what "streaming" means here --
-    each `data: ...` line below is one chunk of the answer, arriving as
-    soon as it exists. Real chat apps use exactly this trick so text
-    appears to type itself out live, instead of showing up all at once
-    after a long pause.
-    """
+    """SSE stream: one chunk per token as it's generated."""
     for next_token in _service.stream(
         request.prompt, request.max_tokens, sampler_config, request.seed
     ):
-        # Same reasoning as in kiln_py/runtime/generate.py: a byte-level
-        # tokenizer can hand back a byte that isn't valid text on its own,
-        # especially from this untrained demo model -- swap it for the
-        # standard placeholder character rather than crash the stream.
+        # A single byte token can be invalid UTF-8 (see generate.py).
         piece = _tokenizer.decode([next_token]).decode("utf-8", errors="replace")
 
         chunk = {

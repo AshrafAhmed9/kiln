@@ -6,12 +6,11 @@
 
 namespace kiln {
 
-// Checkpoints store weights as 16-bit numbers (BF16 or FP16), but the CPU
-// model computes in 32-bit FP32. These convert one number at a time. That is
-// slow-ish but simple, and it only runs once when a model is loaded.
+// Checkpoints store BF16/FP16; the CPU model computes in FP32. One element at a
+// time; only runs at load.
 
 inline float BF16ToF32(uint16_t bits) {
-  // BF16 is the top 16 bits of an FP32, so converting is a shift.
+  // BF16 is the top 16 bits of FP32.
   uint32_t as_f32_bits = static_cast<uint32_t>(bits) << 16;
   float result;
   std::memcpy(&result, &as_f32_bits, sizeof(result));
@@ -50,8 +49,7 @@ inline float F16ToF32(uint16_t bits) {
   return result;
 }
 
-// Converts one tensor's raw bytes to FP32. `out` must have room for
-// `element_count` floats.
+// Converts raw tensor bytes to FP32; out must hold element_count floats.
 inline void ConvertToF32(const TensorView& view, size_t element_count,
                          float* out) {
   if (view.dtype == DType::kF32) {

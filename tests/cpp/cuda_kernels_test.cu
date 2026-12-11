@@ -26,10 +26,8 @@ void CheckCuda(cudaError_t status, const char* operation) {
   }
 }
 
-// cuBLAS's INT8 path (CUBLAS_COMPUTE_32I) needs a GPU with compute
-// capability 6.1 or newer. A Kaggle P100 is 6.0, so it falls just short.
-// This check lets those GPUs skip the INT8 test instead of failing it. The
-// CPU INT8 code is still fully tested either way.
+// INT8 cuBLAS (CUBLAS_COMPUTE_32I) needs compute capability 6.1+. A Kaggle P100
+// is 6.0, so the INT8 test skips there; the CPU INT8 code is tested regardless.
 bool DeviceSupportsInt8TensorCores() {
   int device = 0;
   CheckCuda(cudaGetDevice(&device), "cudaGetDevice");
@@ -126,18 +124,16 @@ TEST(CudaGemm, CuBlasMatchesCpuReference) {
   for (size_t i = 0; i < actual.size(); ++i) EXPECT_NEAR(actual[i], expected[i], 1e-5f);
 }
 
-// The real INT8 GEMM, checked against Int8GemmBT's CPU reference
-// -- the same already-quantized numbers, same INT32 accumulation math, run
-// on the GPU's tensor cores instead of a CPU loop. This is a correctness
-// check, not the speed measurement (that's bench/int8_gemm_cuda_benchmark.cu).
+// Int8GemmBTCuda vs the Int8GemmBT CPU reference on the same quantized inputs.
+// Correctness only; timing is in bench/int8_gemm_cuda_benchmark.cu.
 TEST(CudaInt8Gemm, MatchesCpuReference) {
   if (!DeviceSupportsInt8TensorCores()) {
     GTEST_SKIP() << "This GPU's compute capability is below 6.1, so cuBLAS's "
                     "INT8 path (CUBLAS_COMPUTE_32I) is not available.";
   }
-  constexpr int64_t kRows = 4;   // "M" -- number of activation rows
-  constexpr int64_t kInput = 32;   // "K" -- must be a multiple of 4 for cuBLAS's INT8 IMMA path
-  constexpr int64_t kOutput = 16;  // "N" -- number of output features
+  constexpr int64_t kRows = 4;   // M, activation rows
+  constexpr int64_t kInput = 32;   // K, multiple of 4 for the INT8 IMMA path
+  constexpr int64_t kOutput = 16;  // N, output features
 
   std::mt19937 rng(5);
   std::normal_distribution<float> dist(0.0f, 1.0f);
@@ -175,10 +171,8 @@ TEST(CudaInt8Gemm, MatchesCpuReference) {
   SyncKernel("Int8GemmBTCuda");
   std::vector<float> actual = device_out.CopyToHost();
 
-  // Exact-integer-math parity, not a loose accuracy bound: both sides
-  // consume the identical already-quantized INT8 numbers and accumulate in
-  // INT32, so the GPU and CPU paths should agree almost to the last bit of
-  // float precision in the final scale multiply, not just "close."
+  // Same quantized inputs and INT32 accumulation on both sides, so they should
+  // agree to float precision of the final scale multiply.
   for (size_t i = 0; i < actual.size(); ++i) {
     EXPECT_NEAR(actual[i], expected[i], 1e-3f);
   }

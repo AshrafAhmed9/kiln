@@ -1,9 +1,7 @@
-"""Loads a model checkpoint from disk and turns a model into a simple
-"complete this prompt" service.
+"""Checkpoint loading and a one-request-at-a-time completion service.
 
-The service handles one request at a time: the GPU model owns a single KV
-cache (see csrc/executor/cuda_model.cu), so two requests can't share it.
-A lock makes later requests wait their turn.
+The GPU model owns a single KV cache (csrc/executor/cuda_model.cu), so a lock
+serializes requests.
 """
 from __future__ import annotations
 
@@ -36,10 +34,7 @@ def config_from_hf(config_path: Path) -> "_C.ModelConfig":
 
 
 def load_real_model_and_tokenizer(checkpoint_dir: Path, device: str):
-    """Loads the weights and tokenizer from a checkpoint folder. `device` is
-    "cpu" or "cuda". Asking for "cuda" on a build without CUDA is an error,
-    not a silent fall back to CPU.
-    """
+    """device is "cpu" or "cuda". cuda on a non-CUDA build raises instead of falling back."""
     config = config_from_hf(checkpoint_dir / "config.json")
     cpu_model = _C.Model.load_from_safetensors(
         config, str(checkpoint_dir / "model.safetensors")
@@ -56,9 +51,7 @@ def load_real_model_and_tokenizer(checkpoint_dir: Path, device: str):
 
 
 class CompletionService:
-    """Wraps a model and tokenizer with two calls: complete() returns the
-    whole answer, stream() yields it one token at a time.
-    """
+    """complete() returns the whole answer; stream() yields tokens."""
 
     def __init__(self, model, tokenizer):
         self._model = model
@@ -66,7 +59,7 @@ class CompletionService:
         self._lock = threading.Lock()
 
     def _reset(self) -> None:
-        # The GPU model keeps its cache inside; start each request with an empty one.
+        # GPU model keeps its cache inside; reset per request.
         if hasattr(self._model, "reset_cache"):
             self._model.reset_cache()
 

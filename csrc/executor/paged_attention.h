@@ -6,10 +6,8 @@
 
 namespace kiln {
 
-// The same attention as Attention() in attention.h, but reading keys and
-// values from a paged cache. Paging only changes where the numbers sit in
-// memory, so the result must be identical. paged_attention_test.cpp checks
-// that.
+// Attention() reading K/V from a paged cache. Output must be identical;
+// paged_attention_test.cpp checks.
 void PagedAttention(const float* q, const PagedKVCache& cache, int64_t layer,
                     const std::vector<int64_t>& block_table, float* out,
                     int64_t seq_len, int64_t kv_len, int64_t n_heads,

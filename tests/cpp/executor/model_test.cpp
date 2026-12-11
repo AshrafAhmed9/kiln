@@ -32,30 +32,20 @@ TEST(Model, ProducesLogitsOfTheRightShape) {
   model.Forward(tokens, /*seq_len=*/3, /*start_pos=*/0, /*cache=*/nullptr,
                 logits.data());
 
-  // Just checking the numbers came out finite and the right count exist --
-  // this is the "did anything crash or produce garbage" sanity check that
-  // comes before any test of whether the numbers are actually correct.
   for (float value : logits) {
     EXPECT_TRUE(std::isfinite(value));
   }
 }
 
-// This is the single most important test in this file: generating a
-// sentence one word at a time using the cache (read the prompt, then add
-// one new word using only the cache) must give the exact same numbers as
-// throwing the whole sentence-so-far at the model fresh every time, with
-// no cache at all. If these ever disagreed, it would mean the cache is
-// remembering the wrong thing -- a bug that would be very easy to miss
-// otherwise, since the model would still produce *some* answer, just a
-// silently wrong one.
+// Cached decode must match a fresh no-cache run exactly. A wrong cache still
+// gives plausible output, so only this comparison catches it.
 TEST(Model, CachedDecodeMatchesFullRecompute) {
   ModelConfig config = TinyConfig();
   Model model = Model::LoadRandom(config, /*seed=*/2);
 
   std::vector<int32_t> full_sequence = {1, 2, 3, 4};
 
-  // Path A: process the first 3 tokens as a "prompt" using the cache, then
-  // hand the cache one more token and read out its prediction.
+  // A: prefill 3 tokens with the cache, then one more.
   KVCache cache(config.n_layers, config.max_seq_len, config.n_kv_heads,
                 config.head_dim);
   std::vector<float> prompt_logits(3 * config.vocab_size);
@@ -66,12 +56,11 @@ TEST(Model, CachedDecodeMatchesFullRecompute) {
   model.Forward(&next_token, 1, /*start_pos=*/3, &cache,
                 cached_next_logits.data());
 
-  // Path B: process all 4 tokens at once, with no cache at all.
+  // B: all 4 tokens, no cache.
   std::vector<float> full_logits(4 * config.vocab_size);
   model.Forward(full_sequence.data(), 4, 0, nullptr, full_logits.data());
 
-  // The cached path's answer for the 4th token should match the
-  // no-cache path's answer for that same 4th token, exactly.
+  // Last-token logits must match exactly.
   const float* full_path_4th_token_logits =
       full_logits.data() + 3 * config.vocab_size;
   for (int64_t i = 0; i < config.vocab_size; ++i) {

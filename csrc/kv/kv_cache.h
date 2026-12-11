@@ -4,23 +4,15 @@
 
 namespace kiln {
 
-// The KV cache for one text. While generating, every layer needs the keys
-// (K) and values (V) of all earlier words. Saving them here means each new
-// word only has to compute its own, instead of redoing the whole text.
-//
-// Each layer gets one buffer, sized up front for the longest allowed text,
-// so nothing is reallocated while generating. length() is how many words
-// are stored so far; all layers share it, because each Forward call adds
-// the same number of words to every layer.
-//
-// See PagedKVCache for a version that splits memory into blocks.
+// KV cache for one text: one buffer per layer, sized for max_seq_len so nothing
+// reallocates. length() is shared by all layers.
+// See PagedKVCache for the block-based version.
 class KVCache {
  public:
   KVCache(int64_t n_layers, int64_t max_seq_len, int64_t n_kv_heads,
           int64_t head_dim);
 
-  // Stores the keys and values of `n_new` new words for one layer. Call
-  // once per layer per Forward call. It does not change length(); call
+  // Stores K/V for n_new tokens in one layer. Doesn't change length(); call
   // Advance() once after every layer has been appended.
   void Append(int64_t layer, const float* new_k, const float* new_v,
               int64_t n_new);

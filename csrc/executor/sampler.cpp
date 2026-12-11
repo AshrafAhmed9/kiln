@@ -26,14 +26,10 @@ int32_t Sample(const float* logits, int64_t vocab_size,
 
   std::vector<float> scores(logits, logits + vocab_size);
 
-  // Temperature stretches or squashes the differences between scores
-  // before we turn them into probabilities. A low temperature makes the
-  // best word even more dominant; a high temperature makes the choice more
-  // even across many words.
+  // Temperature scales the logits before softmax.
   for (float& s : scores) s /= config.temperature;
 
-  // top_k: keep only the best top_k words, and treat every other word as
-  // impossible (by setting its score to negative infinity).
+  // top_k: set everything below the k-th best score to -inf.
   if (config.top_k > 0 && config.top_k < vocab_size) {
     std::vector<int32_t> indices(vocab_size);
     std::iota(indices.begin(), indices.end(), 0);
@@ -47,9 +43,6 @@ int32_t Sample(const float* logits, int64_t vocab_size,
     }
   }
 
-  // Turn scores into real probabilities (softmax): exponentiate each score
-  // and divide by the total, so everything adds up to 1 and can be treated
-  // as "percent chance of picking this word."
   float max_score = *std::max_element(scores.begin(), scores.end());
   std::vector<float> probs(vocab_size);
   float sum = 0.0f;
@@ -59,11 +52,8 @@ int32_t Sample(const float* logits, int64_t vocab_size,
   }
   for (float& p : probs) p /= sum;
 
-  // top_p ("nucleus sampling"): sort words from most to least likely, and
-  // keep adding words to our shortlist until their probabilities add up to
-  // at least top_p. Every word left out of the shortlist gets its
-  // probability set to zero, then we rescale so the shortlist alone adds
-  // up to 1 again.
+  // top_p: keep the smallest set of top tokens whose probabilities sum to at
+  // least top_p, zero the rest, renormalize.
   if (config.top_p < 1.0f) {
     std::vector<int32_t> indices(vocab_size);
     std::iota(indices.begin(), indices.end(), 0);

@@ -9,22 +9,18 @@ namespace kiln {
 
 enum class DType { kF32, kF16, kBF16 };
 
-// One tensor inside the file. `data` points straight into the memory-mapped
-// file (nothing is copied), so it is only valid while the SafetensorsFile
-// that produced it is alive.
+// data points into the mmap; valid only while the owning SafetensorsFile lives.
 struct TensorView {
   const std::byte* data;
   DType dtype;
   std::vector<int64_t> shape;
 };
 
-// Reads a .safetensors file: 8 bytes giving the header length, a JSON header
-// describing each tensor (type, shape, where its bytes are), then the raw
-// bytes. The file is memory-mapped instead of read into memory.
+// Layout: 8-byte header length, JSON header (dtype, shape, offsets), raw bytes.
+// Memory-mapped.
 class SafetensorsFile {
  public:
-  // Throws with a specific reason if the file is damaged (cut-off header,
-  // bad JSON, or a tensor that runs past the end of the data).
+  // Throws on a truncated header, bad JSON, or a tensor running past the data.
   static SafetensorsFile Load(const std::string& path);
 
   ~SafetensorsFile();

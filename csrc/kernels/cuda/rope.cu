@@ -4,8 +4,6 @@
 
 namespace kiln {
 
-// One thread rotates one pair of numbers. Every pair is independent of the
-// others, so this parallelizes naturally.
 __global__ void RopeKernel(float* x, const int64_t* positions,
                             int64_t n_heads, int64_t head_dim, float theta) {
   int64_t token = blockIdx.x;

@@ -13,11 +13,8 @@ void ApplyRope(float* x, const int64_t* positions, int64_t n_tokens,
     for (int64_t h = 0; h < n_heads; ++h) {
       float* head = x + t * n_heads * head_dim + h * head_dim;
       for (int64_t j = 0; j < half; ++j) {
-        // Number j is paired with number j + half and the pair is rotated
-        // by an angle that grows with the word's position. Llama pairs
-        // numbers this way; other models pair neighbors instead. Using the
-        // wrong pairing still runs but gives wrong answers, which the
-        // Hugging Face comparison would catch.
+        // Pairs j with j + half (Llama layout; some models pair neighbors). The
+        // wrong pairing runs but gives wrong output.
         float freq = std::pow(theta, -2.0f * static_cast<float>(j) /
                                          static_cast<float>(head_dim));
         float angle = pos * freq;

@@ -1,9 +1,4 @@
-"""Builds a tokenizer file where every raw byte (0-255) is its own token and
-there are no merges. Any text can be turned into tokens and back exactly.
-
-The API uses this with the random-weight toy model, which has no real
-vocabulary file. Real checkpoints use their own tokenizer.json.
-"""
+"""tokenizer.json where each byte 0-255 is its own token, no merges. For the toy model."""
 from __future__ import annotations
 
 import json
@@ -11,11 +6,7 @@ from pathlib import Path
 
 
 def _byte_to_unicode_table() -> dict[int, str]:
-    """Gives each byte a visible character to stand for it (the GPT-2
-    approach): printable bytes map to themselves, and the rest borrow unused
-    characters. csrc/tokenizer/bpe.cpp builds the same table, and the two
-    must match.
-    """
+    """GPT-2 byte -> character table. Must match csrc/tokenizer/bpe.cpp."""
     printable = (list(range(ord("!"), ord("~") + 1)) +
                  list(range(0xA1, 0xAC + 1)) +
                  list(range(0xAE, 0xFF + 1)))
@@ -31,7 +22,7 @@ def _byte_to_unicode_table() -> dict[int, str]:
 
 
 def write_byte_level_tokenizer_json(path: Path) -> None:
-    """Writes the tokenizer.json. Token id N always means the raw byte N."""
+    """Token id N is byte N."""
     byte_to_char = _byte_to_unicode_table()
     vocab = {byte_to_char[byte]: byte for byte in range(256)}
     data = {"model": {"vocab": vocab, "merges": []}}

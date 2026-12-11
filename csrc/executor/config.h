@@ -3,9 +3,8 @@
 
 namespace kiln {
 
-// Llama-architecture config: RMSNorm, RoPE, grouped-query attention, SwiGLU.
-// Real checkpoints set these from the model's config.json; tests use small
-// hand-picked values so the math stays checkable by hand.
+// Llama architecture: RMSNorm, RoPE, GQA, SwiGLU. Tests use small hand-picked
+// values.
 struct ModelConfig {
   int64_t vocab_size = 0;
   int64_t hidden_size = 0;  // d

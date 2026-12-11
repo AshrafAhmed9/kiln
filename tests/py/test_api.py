@@ -1,8 +1,5 @@
-"""Tests for the web API. They call the real FastAPI app through an
-in-process test client (no network port needed). The model behind them is the
-small random-weight one from app.py, so these tests check that requests and
-responses have the right shape and that generation finishes, not that the
-words make sense.
+"""API tests through FastAPI's in-process client, on the toy model from app.py.
+They check response shapes and that generation finishes, not the text.
 """
 from concurrent.futures import ThreadPoolExecutor
 

@@ -1,10 +1,6 @@
-"""Checks Kiln against Hugging Face: runs the same prompts through both and
-compares the scores (logits) and each layer's output.
-
-Exits with an error if Kiln picks a different top word, or if any layer
-differs by more than the threshold. Needs a single-file Llama-style
-checkpoint (model.safetensors). torch and transformers are only used here,
-never when serving.
+"""Compares Kiln to Hugging Face on the same prompts: logits and per-layer outputs.
+Fails if the top token differs or any layer is over the threshold. Needs a
+single-file checkpoint (model.safetensors). torch/transformers are used only here.
 """
 from __future__ import annotations
 

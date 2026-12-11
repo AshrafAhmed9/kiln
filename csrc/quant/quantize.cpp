@@ -46,15 +46,13 @@ void Int8GemmBT(const int8_t* a_quantized, const float* a_scales,
     for (int64_t n = 0; n < N; ++n) {
       const int8_t* b_row = b_quantized_transposed + n * K;
 
-      // Add up the products as whole numbers. Each product is at most
-      // 127 * 127, so a 32-bit total cannot overflow for any real model.
+      // INT32 sum; 127*127 per product can't overflow at real model sizes.
       int32_t acc = 0;
       for (int64_t k = 0; k < K; ++k) {
         acc += static_cast<int32_t>(a_row[k]) * static_cast<int32_t>(b_row[k]);
       }
 
-      // Convert to a decimal once per output, after the loop, so the inner
-      // loop never touches a float.
+      // One float conversion per output, outside the loop.
       c[m * N + n] = static_cast<float>(acc) * a_scale * b_scales[n];
     }
   }

@@ -11,8 +11,7 @@
 namespace kiln {
 namespace {
 
-// Writes a minimal valid .safetensors file with one F32 tensor of the given
-// values, so loader tests don't depend on any external fixture.
+// Writes a minimal .safetensors file with one F32 tensor.
 std::string WriteTestFile(const std::vector<float>& values,
                           const std::string& shape_json) {
   std::string path =

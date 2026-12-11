@@ -5,11 +5,7 @@
 
 namespace kiln {
 
-// One GPU block (a group of cooperating threads) handles one row. Each
-// thread adds up the squares of its share of the numbers. Then the threads
-// combine their partial sums with a "warp shuffle", a hardware instruction
-// that lets the 32 threads of a warp pass values to each other directly,
-// without going through slower shared memory.
+// One block per row. Threads sum squares, then combine with warp shuffles.
 __global__ void RmsNormKernel(const float* x, const float* weight,
                                float* out, int64_t dim, float eps) {
   int64_t row = blockIdx.x;
@@ -22,9 +18,7 @@ __global__ void RmsNormKernel(const float* x, const float* weight,
     thread_sum_sq += v * v;
   }
 
-  // Combine every thread's partial sum into one total, first within each
-  // warp (using the fast shuffle instruction), then across warps (using a
-  // small shared-memory buffer, since shuffles only work within one warp).
+  // Reduce within each warp by shuffle, then across warps via shared memory.
   for (int offset = 16; offset > 0; offset /= 2) {
     thread_sum_sq += __shfl_down_sync(0xffffffff, thread_sum_sq, offset);
   }

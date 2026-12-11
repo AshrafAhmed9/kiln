@@ -7,12 +7,7 @@
 namespace kiln {
 namespace {
 
-// A token at position 0 should come out completely unchanged. The rotation
-// angle for position 0 is always 0 * frequency = 0, and rotating by an
-// angle of 0 (cos=1, sin=0) is the same as not rotating at all -- so this
-// is really testing that the "do nothing at position zero" case works,
-// which is an easy thing to get wrong with an off-by-one in the position
-// numbering.
+// Position 0 is a zero-angle rotation, so x must come out unchanged.
 TEST(Rope, PositionZeroIsUnchanged) {
   float x[4] = {1.0f, 2.0f, 3.0f, 4.0f};  // one token, one head, head_dim=4
   int64_t positions[1] = {0};
@@ -26,13 +21,8 @@ TEST(Rope, PositionZeroIsUnchanged) {
   EXPECT_NEAR(x[3], 4.0f, 1e-5f);
 }
 
-// Rotating always keeps a pair's combined length the same -- rotating a
-// point never moves it closer to or further from the center, only around
-// it. So no matter what angle position 5 works out to, (x0, x2)'s combined
-// length before and after must match. This test doesn't need to know the
-// exact angle to be a real check: if the rotation math were wrong (say, a
-// sign flipped or a wrong pairing was used), this length would almost
-// certainly change.
+// Rotation keeps each pair's length. Checked at position 5 without knowing the
+// angle.
 TEST(Rope, RotationPreservesPairLength) {
   float x[4] = {1.0f, 2.0f, 3.0f, 4.0f};
   float original_len_pair0 = std::sqrt(x[0] * x[0] + x[2] * x[2]);

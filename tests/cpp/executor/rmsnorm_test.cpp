@@ -7,11 +7,8 @@
 namespace kiln {
 namespace {
 
-// RMSNorm rescales a row of numbers so its "typical size" is 1, then
-// multiplies each number by a learned weight. By hand, for the row [3, 4]
-// with weight [1, 1] and a tiny eps: the typical size is
-// sqrt((3*3 + 4*4) / 2) = sqrt(12.5) = 3.5355..., so the result should be
-// [3/3.5355, 4/3.5355] = [0.8485, 1.1314].
+// [3, 4] with weight [1, 1]: rms = sqrt(12.5) = 3.5355, so out =
+// [0.8485, 1.1314].
 TEST(RmsNorm, MatchesHandComputedResult) {
   float x[2] = {3.0f, 4.0f};
   float weight[2] = {1.0f, 1.0f};
@@ -23,8 +20,7 @@ TEST(RmsNorm, MatchesHandComputedResult) {
   EXPECT_NEAR(out[1], 1.1314f, 1e-3f);
 }
 
-// If the weight isn't all 1s, the result should just be the same
-// normalized numbers, each additionally multiplied by its own weight.
+// Non-unit weights scale each normalized value.
 TEST(RmsNorm, AppliesWeightAfterNormalizing) {
   float x[2] = {3.0f, 4.0f};
   float weight[2] = {2.0f, 0.5f};

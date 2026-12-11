@@ -10,9 +10,8 @@ namespace kiln {
 
 class CudaModel;
 
-// One decoder layer's weights, HF layout throughout: every matrix is
-// [out_features, in_features] so GemmBT (C = A @ B^T) can use it directly
-// without a transpose pass at load time.
+// One decoder layer. Every matrix is HF layout [out, in], so GemmBT uses it
+// without a transpose.
 struct LayerWeights {
   std::vector<float> attn_norm;  // [dim]
   std::vector<float> wq;         // [n_heads*head_dim, dim]
@@ -25,29 +24,21 @@ struct LayerWeights {
   std::vector<float> w_down;     // [dim, ffn_hidden]
 };
 
-// The full Llama-style model: word embeddings -> N decoder layers -> final
-// norm -> output layer that scores every word in the vocabulary.
+// Llama-style model: embeddings, N decoder layers, final norm, lm_head.
 class Model {
  public:
-  // Small random weights from a seed, so tests don't need a real checkpoint.
-  // The same seed always gives the same weights.
   static Model LoadRandom(const ModelConfig& config, uint32_t seed);
 
-  // Loads real trained weights from a .safetensors file, using the standard
-  // Llama / Hugging Face tensor names. Checked against real SmolLM2
-  // checkpoints by tools/hf_parity.py.
+  // Loads a .safetensors checkpoint (HF Llama names). Checked against SmolLM2
+  // by tools/hf_parity.py.
   static Model LoadFromSafetensors(const ModelConfig& config,
                                    const std::string& path);
 
-  // Runs the model on `seq_len` words (token ids) and writes one row of
-  // scores per word into out_logits, shape [seq_len, vocab_size]. The last
-  // row says how likely each possible next word is.
-  //
-  // start_pos is where these words sit in the whole text: 0 for a fresh
-  // prompt, or the number of words already cached when adding one more.
-  // cache is optional. With a cache, the keys and values of these words are
-  // saved for later calls; without one, everything is recomputed each time.
-  // layer_outputs is optional and collects each layer's output for testing.
+  // Writes logits [seq_len, vocab_size] to out_logits.
+  // start_pos is the absolute position of the first token (0 for a fresh
+  // prompt, the cached length when decoding). cache is optional: if given, K/V
+  // are saved for later calls; if null, everything is recomputed. layer_outputs
+  // is optional, for tests.
   void Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
                KVCache* cache, float* out_logits,
                std::vector<std::vector<float>>* layer_outputs = nullptr) const;

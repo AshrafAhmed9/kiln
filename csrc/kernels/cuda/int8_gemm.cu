@@ -1,10 +1,6 @@
-// INT8 matrix multiply on the GPU. The multiplication itself is cuBLAS with
-// INT32 totals, mirroring Int8GemmBT in csrc/quant/quantize.h. Then a small
-// custom kernel multiplies each total by the two scales to get decimals
-// back. Keeping the work in INT8 until the end is what makes it faster than
-// FP32 (measured 1.60x on a GTX 1660 Ti).
-//
-// Every pointer is already in GPU memory; the caller does the copying.
+// INT8 GEMM: cuBLAS with INT32 accumulation (mirrors Int8GemmBT in
+// csrc/quant/quantize.h), then a kernel applies the scales. 1.60x over FP32 on
+// a GTX 1660 Ti. All pointers are device memory.
 #include <cublas_v2.h>
 #include <cuda_runtime.h>
 
@@ -15,13 +11,7 @@ namespace kiln {
 
 namespace {
 
-// The one genuinely new piece of device code this feature needs: turning
-// each INT32 dot-product sum back into a real number, scaled by its row's
-// activation scale and its column's weight scale. This runs once per
-// output element, after every INT8 multiply-add already happened inside
-// cublasGemmEx -- exactly mirroring where Int8GemmBT's CPU version does
-// its scaling, just as a device kernel instead of a host loop, so the
-// result never has to leave the GPU.
+// Rescales each INT32 sum by its row's activation and column's weight scale.
 __global__ void DequantScaleKernel(const int32_t* acc, const float* a_scales,
                                    const float* b_scales, float* out,
                                    int64_t m, int64_t n) {
@@ -49,9 +39,7 @@ void Int8GemmBTCuda(const int8_t* a_quantized, const float* a_scales,
     throw std::runtime_error("cudaMalloc failed for INT8 GEMM accumulator");
   }
 
-  // cuBLAS expects column-major matrices and ours are row-major, so we ask
-  // for C^T = B * A^T instead, which swaps the operands. For INT32 output,
-  // cuBLAS wants alpha and beta as INT32 too, not float.
+  // Column-major: compute C^T = B * A^T. INT32 output needs int alpha/beta.
   const int32_t alpha = 1;
   const int32_t beta = 0;
   cublasStatus_t status = cublasGemmEx(

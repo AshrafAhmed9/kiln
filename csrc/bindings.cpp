@@ -1,7 +1,5 @@
-// The bridge between Python and C++ (built with pybind11). This is the only
-// file that knows about both sides. It does no math; it wraps the C++
-// classes (Model, KVCache, the sampler, the tokenizer) so Python can call
-// them as `kiln_py._C`.
+// pybind11 bindings: exposes Model, KVCache, the sampler and the tokenizer as
+// kiln_py._C. No math here.
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -22,11 +20,8 @@ namespace kiln {
 
 std::string Ping() { return "pong"; }
 
-// Python passes numpy arrays, and the C++ code reads them as plain flat
-// memory. These two types make pybind11 first copy any array that is not
-// already flat and the right type (a transposed view, a slice, the wrong
-// dtype) into one that is. Without that, C++ would read the wrong numbers
-// without any error.
+// Force-cast: pybind11 copies non-contiguous or wrong-dtype arrays into flat
+// ones, so C++ never reads strided data.
 using ContiguousFloatArray =
     py::array_t<float, py::array::c_style | py::array::forcecast>;
 using ContiguousInt32Array =
@@ -69,8 +64,7 @@ py::array_t<float> CudaModelForward(const CudaModel& model,
   auto input = tokens.request();
   if (input.ndim != 1) throw std::invalid_argument("tokens must be 1D");
   const int64_t seq_len = input.shape[0];
-  // The CUDA model checks token ids and cache position itself; this wrapper
-  // only converts between numpy arrays and pointers.
+  // Token ids and cache position are validated in the CUDA model.
   py::array_t<float> out({seq_len, model.config().vocab_size});
   if (use_cache) {
     model.ForwardCached(static_cast<const int32_t*>(input.ptr), seq_len,
@@ -83,11 +77,9 @@ py::array_t<float> CudaModelForward(const CudaModel& model,
 }
 #endif
 
-// Decoded tokens are raw bytes, and are not always valid text. One character
-// can be split across several tokens, and a random-weight model can output
-// any byte. pybind11 would turn a std::string into a Python str and crash on
-// invalid text, so this returns Python `bytes` instead and lets the Python
-// side decide (see kiln_py/runtime/generate.py).
+// Returns bytes, not str: decoded tokens can be invalid UTF-8 (split
+// characters, random weights) and a str would throw. See
+// kiln_py/runtime/generate.py.
 py::bytes DecodeToBytes(const BpeTokenizer& tokenizer,
                         const std::vector<int32_t>& ids) {
   return py::bytes(tokenizer.Decode(ids));

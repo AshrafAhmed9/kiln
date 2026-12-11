@@ -10,8 +10,7 @@ TEST(Sampler, GreedyPicksHighestScore) {
   EXPECT_EQ(GreedyArgmax(logits, 4), 1);
 }
 
-// With temperature set to 0, Sample should behave exactly like
-// GreedyArgmax -- "always pick the best word" is what temperature 0 means.
+// Temperature 0 must equal GreedyArgmax.
 TEST(Sampler, ZeroTemperatureIsGreedy) {
   float logits[4] = {1.0f, 5.0f, 3.0f, -2.0f};
   SamplerConfig config;
@@ -22,9 +21,7 @@ TEST(Sampler, ZeroTemperatureIsGreedy) {
   EXPECT_EQ(result, 1);
 }
 
-// With top_k set to 1, only the single best word is allowed through, no
-// matter what the temperature is -- so the answer should still always be
-// the best-scoring word, every single time, even with randomness enabled.
+// top_k = 1 always returns the best token, whatever the temperature.
 TEST(Sampler, TopKOneAlwaysPicksBestWord) {
   float logits[4] = {1.0f, 5.0f, 3.0f, -2.0f};
   SamplerConfig config;
@@ -38,9 +35,7 @@ TEST(Sampler, TopKOneAlwaysPicksBestWord) {
   }
 }
 
-// Two runs that start with the exact same random-number state should make
-// the exact same random choice -- this is the "replayable" property the
-// whole project depends on for debugging.
+// Same rng state gives the same choice.
 TEST(Sampler, SameSeedGivesSameResult) {
   float logits[4] = {1.0f, 1.0f, 1.0f, 1.0f};  // all equally likely
   SamplerConfig config;

@@ -5,11 +5,8 @@
 namespace kiln {
 namespace {
 
-// With one token, one head, and one key/value head, attention has nothing
-// to choose between -- it can only look at itself. So the output must
-// simply equal that one value vector, unchanged. This is the simplest
-// possible case and a good sanity check before trusting anything more
-// complicated.
+// One token, one head: nothing to choose between, so output equals the value
+// vector.
 TEST(Attention, SingleTokenReturnsItsOwnValue) {
   float q[2] = {1.0f, 0.0f};
   float k[2] = {1.0f, 0.0f};
@@ -23,12 +20,7 @@ TEST(Attention, SingleTokenReturnsItsOwnValue) {
   EXPECT_NEAR(out[1], 9.0f, 1e-4f);
 }
 
-// Causal masking means "you can't look at the future." So if we compute
-// attention for token 0 out of a 2-token sentence, changing token 1's
-// value should have no effect on token 0's output at all -- token 0 isn't
-// allowed to see it. This is the property that makes generation
-// consistent: today's answer doesn't retroactively change because of a
-// word written after it.
+// Causal: changing token 1's value must not change token 0's output.
 TEST(Attention, EarlierTokenIsUnaffectedByLaterToken) {
   float q[4] = {1.0f, 0.0f, 1.0f, 0.0f};  // 2 tokens, head_dim=2
   float k[4] = {1.0f, 0.0f, 1.0f, 0.0f};

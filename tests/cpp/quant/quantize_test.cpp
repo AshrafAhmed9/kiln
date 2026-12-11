@@ -26,10 +26,8 @@ TEST(QuantizeInt8, RoundTripStaysCloseToOriginal) {
   DequantizeInt8PerChannel(quantized.data(), scales.data(), rows, cols,
                            dequantized.data());
 
-  // Every row's biggest weight defines its scale, so the biggest weight in
-  // each row should come back almost exactly right; smaller weights in
-  // that row can be off by up to about half a "step" -- that's the known,
-  // expected error of round-to-nearest quantization, not a bug.
+  // Each row's max weight sets its scale, so it round-trips almost exactly.
+  // Others can be off by up to half a step (round-to-nearest).
   for (int64_t r = 0; r < rows; ++r) {
     for (int64_t c = 0; c < cols; ++c) {
       float original = weights[r * cols + c];
@@ -52,8 +50,7 @@ TEST(QuantizeInt8, AllZeroRowDoesNotDivideByZero) {
   EXPECT_TRUE(std::isfinite(scales[0]));
 }
 
-// Quantized weights used in a real matrix multiply should give a result
-// close to the full-precision one. Checked on random data.
+// Quantized matmul should be close to full precision (random data).
 TEST(QuantizeInt8, QuantizedMatmulStaysCloseToFullPrecisionMatmul) {
   int64_t rows = 16, cols = 16, batch = 4;
   std::mt19937 rng(7);
@@ -87,16 +84,12 @@ TEST(QuantizeInt8, QuantizedMatmulStaysCloseToFullPrecisionMatmul) {
   }
   mean_squared_error /= static_cast<float>(full_precision_out.size());
 
-  // A loose bound -- the point of this test is to catch a broken
-  // quantizer producing wildly wrong output, not to certify a specific
-  // accuracy target.
+  // Loose bound; this only catches a broken quantizer.
   EXPECT_LT(mean_squared_error, 1.0f);
 }
 
-// The INT8 matrix multiply (add up in INT32, scale once at the end) and the
-// dequantize-then-FP32 multiply both start from the same quantized weights,
-// so their results should be very close to each other. Comparing them
-// directly is a tighter check than comparing each to full precision.
+// INT8 matmul vs dequantize-then-FP32 from the same quantized weights. Tighter
+// than comparing to full precision.
 TEST(QuantizeInt8, RealInt8GemmMatchesDequantizeThenFp32MatmulPath) {
   int64_t rows = 16, cols = 16, batch = 4;
   std::mt19937 rng(9);
@@ -117,9 +110,7 @@ TEST(QuantizeInt8, RealInt8GemmMatchesDequantizeThenFp32MatmulPath) {
   QuantizeInt8PerChannel(input.data(), batch, cols, quantized_input.data(),
                          input_scales.data());
 
-  // The existing path: dequantize the weights back to float, then
-  // an ordinary FP32 matmul (the input here is used at full precision,
-  // unquantized, since that path only ever quantized weights).
+  // Dequantize weights, FP32 matmul (input stays unquantized).
   std::vector<float> dequantized_weights(rows * cols);
   DequantizeInt8PerChannel(quantized_weights.data(), weight_scales.data(), rows,
                            cols, dequantized_weights.data());
@@ -127,8 +118,7 @@ TEST(QuantizeInt8, RealInt8GemmMatchesDequantizeThenFp32MatmulPath) {
   GemmBT(input.data(), dequantized_weights.data(), dequant_then_fp32_out.data(),
          batch, cols, rows);
 
-  // The new path: both sides already INT8, accumulated in INT32, scaled
-  // once at the end.
+  // Both sides INT8, INT32 accumulation, one scale at the end.
   std::vector<float> real_int8_out(batch * rows);
   Int8GemmBT(quantized_input.data(), input_scales.data(),
              quantized_weights.data(), weight_scales.data(),
@@ -141,10 +131,7 @@ TEST(QuantizeInt8, RealInt8GemmMatchesDequantizeThenFp32MatmulPath) {
   }
   mean_squared_error /= static_cast<float>(dequant_then_fp32_out.size());
 
-  // Loose for the same reason as the test above -- this quantizes the
-  // input as well as the weights, which the existing comparison point
-  // doesn't, so a real (if small) gap between the two is expected, not
-  // just quantizer noise.
+  // Loose: this also quantizes the input, which the comparison path doesn't.
   EXPECT_LT(mean_squared_error, 2.0f);
 }
 

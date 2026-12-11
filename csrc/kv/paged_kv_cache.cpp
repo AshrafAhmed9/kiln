@@ -31,9 +31,8 @@ int64_t PagedKVCache::AllocateBlock() {
 void PagedKVCache::IncRef(int64_t block_id) { ++ref_counts_[block_id]; }
 
 void PagedKVCache::DecRef(int64_t block_id) {
-  // Freeing a block nobody owns is a bug in the caller. Throw in every
-  // build, instead of using assert(), which release builds skip. Skipping it
-  // would let the count go negative and lose the block.
+  // Throw rather than assert so release builds catch it too; otherwise the
+  // count goes negative and the block is lost.
   if (ref_counts_[block_id] <= 0) {
     throw std::runtime_error(
         "PagedKVCache::DecRef: block is not owned by anyone (double free)");
@@ -97,9 +96,7 @@ std::pair<int64_t, int64_t> PagedSequence::PrepareWriteSlot() {
 
   int64_t current_block = block_table_.back();
   if (cache_->RefCount(current_block) > 1) {
-    // Another text shares this block. Copy it before writing: this text
-    // gets a private copy, and the other keeps the original untouched.
-    // That is copy-on-write.
+    // Shared block: copy before writing (copy-on-write).
     int64_t private_block = cache_->AllocateBlock();
     if (private_block < 0) {
       throw std::runtime_error(

@@ -1,8 +1,5 @@
-"""CPU benchmark on a small model with random weights: decoding with a KV
-cache vs recomputing the whole sequence at every step. It measures speed,
-not answer quality. The numbers are timed by running the code, and the seed
-is fixed so runs are repeatable. The GPU INT8 speed test is separate:
-bench/int8_gemm_cuda_benchmark.cu.
+"""CPU benchmark on a random-weight model: KV-cache decoding vs recomputing the
+whole sequence each step. Fixed seed. GPU INT8 timing is bench/int8_gemm_cuda_benchmark.cu.
 
 Usage: PYTHONPATH=. python3 bench/run_benchmarks.py [--json out.json]
 """
@@ -34,17 +31,12 @@ def _toy_config(vocab_size=1000, hidden=64, layers=4, heads=4, kv_heads=2,
 
 
 def bench_naive_vs_kv_cache(num_new_tokens: int = 20) -> dict:
-    """Naive: every new token recomputes the ENTIRE sequence so far from
-    scratch (no cache). KV cache: every new token only costs the work for
-    that one new token. Both produce identical output (the KV-cache tests already
-    prove that); this measures the real wall-clock cost of the
-    optimization, not just that the code runs.
-    """
+    """Naive recompute vs KV cache. Output is identical (the KV-cache tests cover that); this times it."""
     config = _toy_config()
     model = _C.Model.load_random(config, 1)
     prompt = list(range(5))
 
-    # Naive: no cache at all -- recompute the whole growing sequence every step.
+    # Naive: recompute the whole sequence every step.
     context = list(prompt)
     start = time.perf_counter()
     for _ in range(num_new_tokens):

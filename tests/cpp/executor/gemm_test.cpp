@@ -5,8 +5,8 @@
 namespace kiln {
 namespace {
 
-// [[1,2],[3,4]] * [[5,6],[7,8]] = [[19,22],[43,50]], worked out by hand.
-// GemmBT takes B flipped on its side, so B's columns are written as rows.
+// [[1,2],[3,4]] * [[5,6],[7,8]] = [[19,22],[43,50]]. B is passed transposed,
+// so its columns are written as rows.
 TEST(Gemm, GemmBTMatchesHandComputedResult) {
   float a[4] = {1, 2, 3, 4};
   float b_transposed[4] = {5, 7, 6, 8};

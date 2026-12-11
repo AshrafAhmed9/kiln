@@ -1,8 +1,4 @@
-// Times the real INT8 GEMM (Int8GemmBTCuda) against the existing FP32
-// GEMM (GemmBTCuda) on the same shape -- this is the GPU measurement that the
-// CPU-only INT8 path was missing: the actual GPU speed win the
-// existing README table names as "not yet measured," not another
-// memory/accuracy number.
+// Times Int8GemmBTCuda against FP32 GemmBTCuda on the same shape.
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -31,9 +27,8 @@ int ParsePositive(const char* text, const char* name) {
   return value;
 }
 
-// See tests/cpp/cuda_kernels_test.cu's DeviceSupportsInt8TensorCores for
-// why this specific version check exists (a P100's compute capability 6.0
-// is one minor version short of cuBLAS's INT8 tensor-core path).
+// See DeviceSupportsInt8TensorCores in tests/cpp/cuda_kernels_test.cu (a P100,
+// compute capability 6.0, is too old).
 bool DeviceSupportsInt8TensorCores() {
   int device = 0;
   CheckCuda(cudaGetDevice(&device), "cudaGetDevice");
@@ -74,9 +69,8 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // SmolLM2-135M's own dimensions (the real reference checkpoint):
-  // hidden_size 576, one MLP projection at 1536. K must be a multiple of 4
-  // for cuBLAS's INT8 IMMA path; both these already are.
+  // SmolLM2-135M dims: hidden 576, MLP projection 1536. K must be a multiple
+  // of 4 for cuBLAS INT8 IMMA.
   int rows = 512;
   int k = 576;
   int n = 1536;
@@ -98,7 +92,7 @@ int main(int argc, char** argv) {
   std::vector<float> b(static_cast<size_t>(n) * k);
   for (float& v : b) v = dist(rng);
 
-  // FP32 path -- identical to what the served model actually runs today.
+  // FP32 path, as the served model runs it.
   float *d_a_f32 = nullptr, *d_b_f32 = nullptr, *d_c_f32 = nullptr;
   CheckCuda(cudaMalloc(&d_a_f32, a.size() * sizeof(float)), "malloc a f32");
   CheckCuda(cudaMalloc(&d_b_f32, b.size() * sizeof(float)), "malloc b f32");
@@ -115,9 +109,7 @@ int main(int argc, char** argv) {
     kiln::GemmBTCuda(d_a_f32, d_b_f32, d_c_f32, rows, k, n);
   });
 
-  // INT8 path -- quantize once on the host (this cost is paid once per
-  // weight at load time in a real deployment, and once per activation per
-  // call; only the GEMM itself is what this benchmark times).
+  // INT8 path: quantize on the host first; only the GEMM is timed.
   auto quantize_per_row = [](const std::vector<float>& values, int64_t out_rows,
                              int64_t cols, std::vector<int8_t>* out_q,
                              std::vector<float>* out_scales) {

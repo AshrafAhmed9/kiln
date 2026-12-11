@@ -30,8 +30,7 @@ std::string Utf8Encode(uint32_t codepoint) {
   return out;
 }
 
-// Splits UTF-8 text into one string per character, so Decode can map each
-// character back to its byte.
+// Splits UTF-8 into one string per character, so Decode can map back to bytes.
 std::vector<std::string> Utf8Codepoints(const std::string& s) {
   std::vector<std::string> out;
   size_t i = 0;
@@ -44,10 +43,8 @@ std::vector<std::string> Utf8Codepoints(const std::string& s) {
   return out;
 }
 
-// Cuts text into chunks (words, numbers, punctuation, spaces) before the
-// merge step, using the same rules as Hugging Face's GPT-2 tokenizer. The
-// ICU library supplies the Unicode "letter" and "number" categories those
-// rules need, so non-English text is split the same way as the reference.
+// Pre-tokenization matching HF's GPT-2 rules. ICU supplies the Unicode
+// letter/number classes so non-English text splits like the reference.
 std::vector<std::string> PreTokenize(const std::string& text) {
   static const icu::RegexPattern* pattern = []() {
     UErrorCode status = U_ZERO_ERROR;
@@ -93,10 +90,8 @@ BpeTokenizer BpeTokenizer::Load(const std::string& tokenizer_json_path) {
 
   BpeTokenizer tok;
 
-  // Build the byte <-> character table (GPT-2 style). Printable bytes stand
-  // for themselves; every other byte gets the next unused character above
-  // 255. So each of the 256 bytes has one visible character, and any text
-  // can be encoded and decoded exactly.
+  // GPT-2 byte<->char table: printable bytes map to themselves, the rest to the
+  // next unused character above 255.
   std::vector<int> printable;
   for (int b = '!'; b <= '~'; ++b) printable.push_back(b);
   for (int b = 0xA1; b <= 0xAC; ++b) printable.push_back(b);
@@ -113,7 +108,7 @@ BpeTokenizer BpeTokenizer::Load(const std::string& tokenizer_json_path) {
     tok.unicode_to_byte_[ch] = static_cast<uint8_t>(b);
   }
 
-  // Read the vocabulary (token text -> id) and the ranked merge list.
+  // Vocab (token -> id) and ranked merges.
   const auto& model = j.contains("model") ? j["model"] : j;
   for (auto& [token, id] : model["vocab"].items()) {
     tok.vocab_[token] = id.get<int32_t>();
@@ -142,7 +137,6 @@ std::vector<int32_t> BpeTokenizer::BpeMergeWord(
     const std::vector<std::string>& symbols) const {
   std::vector<std::string> current = symbols;
 
-  // Repeatedly merge the best-ranked neighboring pair until none can merge.
   while (current.size() > 1) {
     int32_t best_rank = std::numeric_limits<int32_t>::max();
     size_t best_index = 0;

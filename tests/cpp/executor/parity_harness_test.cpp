@@ -8,11 +8,7 @@
 namespace kiln {
 namespace {
 
-// A deliberately wrong RMSNorm: it sums the squared values but forgets to
-// divide by how many numbers are in the row before taking the square root.
-// This is a realistic, easy-to-make bug (an "off by a factor," not a
-// typo), used here only to prove the parity-style tolerance check below
-// would actually notice it.
+// RMSNorm with a planted bug: no divide by dim before the sqrt.
 void BuggyRmsNormMissingMeanDivision(const float* x, const float* weight,
                                      float* out, int64_t dim, float eps) {
   float sum_sq = 0.0f;
@@ -21,9 +17,7 @@ void BuggyRmsNormMissingMeanDivision(const float* x, const float* weight,
   for (int64_t i = 0; i < dim; ++i) out[i] = (x[i] / wrong_rms) * weight[i];
 }
 
-// Tests the tolerance check itself. Give it a correct result and a
-// deliberately wrong one, and confirm it flags the wrong one. A check that
-// always says "close enough" would be useless.
+// The tolerance check must flag the buggy result.
 TEST(ParityHarness, ToleranceCheckCatchesADeliberatelyInjectedBug) {
   int64_t dim = 8;
   std::vector<float> x = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -37,10 +31,8 @@ TEST(ParityHarness, ToleranceCheckCatchesADeliberatelyInjectedBug) {
   BuggyRmsNormMissingMeanDivision(x.data(), weight.data(), buggy.data(), dim,
                                   eps);
 
-  // The project's real per-dtype tolerance is on the order of
-  // 1e-3 to 1e-5 for FP32 -- comfortably tighter than the gap this bug
-  // produces, which is why a real parity gate would fail it loudly rather
-  // than let it through as noise.
+  // Real FP32 tolerance is about 1e-3 to 1e-5, much tighter than this bug's
+  // error.
   const float real_tolerance = 1e-3f;
   float max_abs_diff = 0.0f;
   for (int64_t i = 0; i < dim; ++i) {

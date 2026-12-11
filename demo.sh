@@ -1,22 +1,14 @@
 #!/usr/bin/env bash
-# One-command demo of Kiln. Run: ./demo.sh   (or: bash demo.sh)
+# Demo: ./demo.sh
+# Builds, runs the C++ and Python tests, the CPU benchmark, one API request, then
+# the Hugging Face comparison (and the GPU benchmark on a CUDA build).
 #
-# What it does, in order:
-#   1. Builds the C++ engine and the Python extension
-#   2. Runs the C++ tests
-#   3. Runs the Python tests
-#   4. Runs the CPU benchmark (KV cache speedup)
-#   5. Starts the web API, asks it for text, then stops it
-#   6. Compares Kiln's output to Hugging Face, and runs the GPU benchmark if
-#      this machine has a CUDA build
-#
-# Optional settings:
-#   KILN_CHECKPOINT_DIR=<dir>  use this SmolLM2 checkpoint (a cached
-#                              SmolLM2-135M-Instruct is found automatically).
-#                              Without one, the API serves a random-weight
-#                              toy model: real request shapes, meaningless words.
-#   KILN_DEVICE=cuda           serve on the GPU (needs a CUDA build)
-#   PORT=<number>              web API port (default: any free port)
+# Settings:
+#   KILN_CHECKPOINT_DIR=<dir>  SmolLM2 checkpoint (a cached SmolLM2-135M-Instruct
+#                              is found automatically). Without one the API
+#                              serves the random-weight toy model.
+#   KILN_DEVICE=cuda           serve on the GPU (CUDA build)
+#   PORT=<number>              API port (default: any free port)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,7 +20,7 @@ trap 'echo; echo "demo.sh stopped at line $LINENO. Logs are in $LOG_DIR"' ERR
 step() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }
 note() { printf '   %s\n' "$1"; }
 
-# Use the project's virtualenv if there is one.
+# Use .venv if present.
 PY=python3
 [ -x .venv/bin/python ] && PY=.venv/bin/python
 export PYTHONPATH="$PWD"
@@ -46,7 +38,7 @@ cmake -B build -G Ninja -Wno-dev -DPython3_EXECUTABLE="$("$PY" -c 'import sys; p
   >"$LOG_DIR/cmake-configure.log" 2>&1 || { cat "$LOG_DIR/cmake-configure.log"; exit 1; }
 note "Compiling (instant if nothing changed)..."
 cmake --build build 2>&1 | tail -1
-# Only install Python packages if something is missing; this is the slow step.
+# Install Python packages only if something is missing (slow).
 if ! "$PY" -c "import fastapi, uvicorn, numpy, pytest, httpx" 2>/dev/null; then
   note "Installing Python dependencies (about 30 seconds)..."
   "$PY" -m pip install -q -e ".[dev]" >"$LOG_DIR/pip.log" 2>&1 || { cat "$LOG_DIR/pip.log"; exit 1; }
@@ -61,14 +53,14 @@ step "2/6  C++ tests (tokenizer, forward pass, KV cache, paged cache, INT8)"
 ctest --test-dir build --output-on-failure | tail -4
 
 step "3/6  Python tests (API, CUDA runtime, hidden states)"
-# The tests use the small toy model, whatever checkpoint is configured.
+# Tests use the toy model whatever checkpoint is set.
 env -u KILN_CHECKPOINT_DIR -u KILN_DEVICE "$PY" -m pytest tests/py -q 2>&1 | tail -2
 
 step "4/6  Benchmark: KV cache vs no cache"
 "$PY" bench/run_benchmarks.py
 
 step "5/6  Serve over HTTP and ask it for text"
-# Use a cached SmolLM2 checkpoint if one exists and none was given.
+# Use a cached SmolLM2 checkpoint if none was given.
 if [ -z "${KILN_CHECKPOINT_DIR:-}" ]; then
   for d in "$HOME"/.cache/huggingface/hub/models--HuggingFaceTB--SmolLM2-135M-Instruct/snapshots/*/; do
     [ -f "${d}model.safetensors" ] && export KILN_CHECKPOINT_DIR="${d%/}"
@@ -82,7 +74,7 @@ else
   note "For real text, set KILN_CHECKPOINT_DIR to a SmolLM2 folder."
 fi
 
-# Pick a free port so something else (Docker, another server) can't block us.
+# Free port, so Docker or another server can't block us.
 if [ -z "${PORT:-}" ]; then
   PORT="$("$PY" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 fi
@@ -93,8 +85,7 @@ note "Starting the server on port $PORT..."
   >"$LOG_DIR/server.log" 2>&1 &
 SERVER_PID=$!
 
-# Wait until the server answers, but stop early if it crashed, and never
-# wait silently for long.
+# Wait for the server; bail early if it crashed.
 ready=""
 for i in $(seq 1 60); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then

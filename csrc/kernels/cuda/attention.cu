@@ -1,8 +1,5 @@
-// Attention on the GPU. It does the same steps as the CPU version in
-// csrc/executor/attention.cpp (score every visible word, find the largest
-// score, turn scores into weights, take the weighted average of the values),
-// but spreads each step across many threads. One GPU block handles one
-// (word, attention head) pair. Checked against the CPU version in
+// GPU attention, same steps as csrc/executor/attention.cpp. One block per
+// (token, head). Checked against the CPU version in
 // tests/cpp/cuda_kernels_test.cu.
 #include <cuda_runtime.h>
 #include <cstdint>
@@ -26,11 +23,8 @@ __global__ void AttentionKernel(const float* q, const float* k,
   const float* q_row = q + query_row * n_heads * head_dim + head * head_dim;
   float scale = rsqrtf(static_cast<float>(head_dim));
 
-  // Shared memory is fast, on-chip scratch space every thread in this
-  // block can see -- we use it to hold this one query's score against
-  // every key it's allowed to look at, since every thread needs to read
-  // the whole row of scores later (once to find the largest, once to sum
-  // exponentials, once to take the weighted average of values).
+  // Shared memory holds this query's scores; the max, sum and weighted-value
+  // passes all read them.
   extern __shared__ float scores[];
 
   for (int64_t j = threadIdx.x; j <= last_visible; j += blockDim.x) {
@@ -41,11 +35,8 @@ __global__ void AttentionKernel(const float* q, const float* k,
   }
   __syncthreads();
 
-  // Finding the largest score first, and subtracting it before taking an
-  // exponential, is what keeps this numerically stable -- without it, a
-  // large raw score could overflow when exponentiated. A single thread
-  // does this scan; it's a small amount of work compared to the score
-  // computation above, so it's not worth parallelizing further.
+  // Max scan on one thread (small next to the scores). Subtracting it keeps
+  // exp() from overflowing.
   __shared__ float max_score;
   __shared__ float sum_exp;
   if (threadIdx.x == 0) {

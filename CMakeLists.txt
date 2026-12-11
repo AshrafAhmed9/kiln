@@ -68,7 +68,6 @@ add_library(kiln_cpp STATIC
   csrc/executor/paged_attention.cpp
   csrc/executor/sampler.cpp
   csrc/quant/quantize.cpp
-  csrc/executor/lora.cpp
 )
 target_include_directories(kiln_cpp PUBLIC csrc)
 target_link_libraries(kiln_cpp PUBLIC nlohmann_json::nlohmann_json ICU::i18n ICU::uc)
@@ -96,7 +95,6 @@ if(KILN_BUILD_CUDA)
     csrc/kernels/cuda/elementwise.cu
     csrc/kernels/cuda/rmsnorm.cu
     csrc/kernels/cuda/rope.cu
-    csrc/kernels/cuda/sampler.cu
   )
   target_include_directories(kiln_cuda PUBLIC csrc)
   target_link_libraries(kiln_cuda PUBLIC CUDA::cudart CUDA::cublas)

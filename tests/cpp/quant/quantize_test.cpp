@@ -4,7 +4,6 @@
 
 #include <cmath>
 #include <random>
-#include <stdexcept>
 
 #include "executor/gemm.h"
 
@@ -53,59 +52,6 @@ TEST(QuantizeInt8, AllZeroRowDoesNotDivideByZero) {
   EXPECT_TRUE(std::isfinite(scales[0]));
 }
 
-TEST(QuantizeInt4, OddGroupSizeThrowsInsteadOfSilentlyMisaligningBytes) {
-  std::vector<float> weights(8, 1.0f);
-  std::vector<uint8_t> packed(4);
-  std::vector<float> scales(4);
-  EXPECT_THROW(QuantizeInt4GroupWise(weights.data(), 1, 8, /*group_size=*/3,
-                                     packed.data(), scales.data()),
-               std::invalid_argument);
-}
-
-TEST(QuantizeInt4, GroupSizeNotDividingColsThrows) {
-  // 6 is even (so it isn't rejected for that reason), but it doesn't
-  // divide 8 columns evenly -- exactly the silent-truncation case this
-  // check exists to catch.
-  std::vector<float> weights(8, 1.0f);
-  std::vector<uint8_t> packed(4);
-  std::vector<float> scales(4);
-  EXPECT_THROW(QuantizeInt4GroupWise(weights.data(), 1, 8, /*group_size=*/6,
-                                     packed.data(), scales.data()),
-               std::invalid_argument);
-}
-
-TEST(QuantizeInt4, RoundTripStaysWithinOneGroupStep) {
-  int64_t rows = 2, cols = 8;
-  int64_t group_size = 4;
-  std::vector<float> weights = {
-      0.1f, -0.2f, 0.3f, -0.4f, 1.0f, -1.0f, 0.5f, -0.5f,
-      2.0f, -2.0f, 1.0f, -1.0f, 0.1f, 0.2f,  0.3f, 0.4f,
-  };
-  std::vector<uint8_t> packed(rows * cols / 2);
-  std::vector<float> scales(rows * (cols / group_size));
-
-  QuantizeInt4GroupWise(weights.data(), rows, cols, group_size, packed.data(),
-                        scales.data());
-
-  std::vector<float> dequantized(rows * cols);
-  DequantizeInt4GroupWise(packed.data(), scales.data(), rows, cols, group_size,
-                          dequantized.data());
-
-  int64_t groups_per_row = cols / group_size;
-  for (int64_t r = 0; r < rows; ++r) {
-    for (int64_t c = 0; c < cols; ++c) {
-      int64_t group = c / group_size;
-      float scale = scales[r * groups_per_row + group];
-      float original = weights[r * cols + c];
-      float reconstructed = dequantized[r * cols + c];
-      // INT4 only has 15 representable steps (vs INT8's 255), so the
-      // expected round-to-nearest error is proportionally larger -- still
-      // bounded by half a step, just a bigger step.
-      EXPECT_NEAR(original, reconstructed, scale * 0.5f + 1e-6f);
-    }
-  }
-}
-
 // Quantized weights used in a real matrix multiply should give a result
 // close to the full-precision one. Checked on random data.
 TEST(QuantizeInt8, QuantizedMatmulStaysCloseToFullPrecisionMatmul) {
@@ -143,8 +89,7 @@ TEST(QuantizeInt8, QuantizedMatmulStaysCloseToFullPrecisionMatmul) {
 
   // A loose bound -- the point of this test is to catch a broken
   // quantizer producing wildly wrong output, not to certify a specific
-  // accuracy target (that's what the real, deferred perplexity/KL
-  // measurement against a real model is for).
+  // accuracy target.
   EXPECT_LT(mean_squared_error, 1.0f);
 }
 

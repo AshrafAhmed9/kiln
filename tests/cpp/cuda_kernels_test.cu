@@ -13,7 +13,6 @@
 #include "executor/model.h"
 #include "executor/rmsnorm.h"
 #include "executor/rope.h"
-#include "executor/sampler.h"
 #include "kernels/cuda/kernels.h"
 #include "quant/quantize.h"
 
@@ -209,20 +208,6 @@ TEST(CudaElementwise, MatchesCpuReference) {
   SyncKernel("SwiGluActivateCuda");
   std::vector<float> actual_swiglu = device_out.CopyToHost();
   for (size_t i = 0; i < left.size(); ++i) EXPECT_NEAR(actual_swiglu[i], expected_swiglu[i], 1e-6f);
-}
-
-TEST(CudaSampler, MatchesCpuGreedyArgmax) {
-  std::vector<float> logits = {-2.0f, 0.1f, 5.0f, 4.0f, 3.0f};
-  SamplerConfig config;
-  config.temperature = 0.0f;
-  std::mt19937 rng(1);
-  int32_t expected = Sample(logits.data(), logits.size(), config, {}, rng);
-  DeviceBuffer<float> device_logits(logits.size());
-  DeviceBuffer<int32_t> device_output(1);
-  device_logits.CopyFrom(logits);
-  ArgmaxCuda(device_logits.data(), logits.size(), device_output.data());
-  SyncKernel("ArgmaxCuda");
-  EXPECT_EQ(device_output.CopyToHost()[0], expected);
 }
 
 TEST(CudaRope, MatchesCpuReference) {

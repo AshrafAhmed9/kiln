@@ -8,6 +8,5 @@ kiln_py/_C*.so
 *.egg-info/
 .mypy_cache/
 .pytest_cache/
-.venv-oracle/
 graphify-out/
 .claude/

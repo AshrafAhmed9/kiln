@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <vector>
 
 namespace kiln {
 
@@ -20,23 +21,10 @@ int32_t GreedyArgmax(const float* logits, int64_t vocab_size) {
 }
 
 int32_t Sample(const float* logits, int64_t vocab_size,
-               const SamplerConfig& config,
-               const std::vector<int32_t>& previous_tokens, std::mt19937& rng) {
+               const SamplerConfig& config, std::mt19937& rng) {
   if (config.temperature <= 0.0f) return GreedyArgmax(logits, vocab_size);
 
   std::vector<float> scores(logits, logits + vocab_size);
-
-  // If a word has already been used, make it a little less attractive to
-  // pick again. A positive score gets divided down; a negative score gets
-  // multiplied down (which also makes it smaller) -- either way, a word
-  // that's already appeared becomes less likely than it was before.
-  if (config.repetition_penalty != 1.0f) {
-    for (int32_t used : previous_tokens) {
-      float& s = scores[used];
-      s = (s > 0.0f) ? s / config.repetition_penalty
-                     : s * config.repetition_penalty;
-    }
-  }
 
   // Temperature stretches or squashes the differences between scores
   // before we turn them into probabilities. A low temperature makes the

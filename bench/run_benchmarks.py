@@ -1,22 +1,16 @@
-"""CPU benchmarks on a small model with random weights. They measure speed,
-not answer quality. Every number printed is timed or counted by running the
-code, and the seeds are fixed so runs are repeatable.
+"""CPU benchmark on a small model with random weights: decoding with a KV
+cache vs recomputing the whole sequence at every step. It measures speed,
+not answer quality. The numbers are timed by running the code, and the seed
+is fixed so runs are repeatable. The GPU INT8 speed test is separate:
+bench/int8_gemm_cuda_benchmark.cu.
 
-It reports: KV cache vs no cache (time to first token, time between tokens,
-throughput), KV cache memory, and INT8 memory and error. The GPU INT8 speed
-test is separate: bench/int8_gemm_cuda_benchmark.cu.
-
-Usage: PYTHONPATH=. python3 bench/run_benchmarks.py
+Usage: PYTHONPATH=. python3 bench/run_benchmarks.py [--json out.json]
 """
 from __future__ import annotations
 
 import argparse
 import json
-import platform
-import resource
-import sys
 import time
-from typing import Any
 
 import numpy as np
 
@@ -78,176 +72,19 @@ def bench_naive_vs_kv_cache(num_new_tokens: int = 20) -> dict:
     }
 
 
-def bench_int8_memory_and_accuracy(rows: int = 64, cols: int = 64) -> dict:
-    """INT8 stores each weight in 1 byte instead of 4, so memory shrinks
-    almost 4x (the per-row scales add a little). This also measures how much
-    error rounding to INT8 introduces. INT8's speed gain only shows up on a
-    GPU, so it is not measured here.
-    """
-    rng = np.random.default_rng(5)
-    weights = rng.normal(size=(rows, cols)).astype(np.float32)
-
-    quantized, scales = _C.quantize_int8_per_channel(weights)
-    fp32_bytes = weights.nbytes
-    int8_bytes = quantized.nbytes + scales.nbytes
-
-    dequantized = quantized.astype(np.float32) * scales[:, None]
-    mean_squared_error = float(np.mean((weights - dequantized) ** 2))
-
-    return {
-        "fp32_bytes": fp32_bytes,
-        "int8_bytes": int8_bytes,
-        "memory_reduction": fp32_bytes / int8_bytes,
-        "quantization_mean_squared_error": mean_squared_error,
-    }
-
-
 SEED = 1234
-
-
-def _percentile(values: list[float], p: float) -> float:
-    return float(np.percentile(values, p))
-
-
-def _generate_with_timing(model, config, prompt: list[int], num_new_tokens: int,
-                          use_cache: bool) -> tuple[float, list[float]]:
-    """Greedy-decodes and returns (time to first token, per-token gaps after it).
-
-    The first token is timed from the call start to the first argmax, so it
-    includes the whole prompt pass. Every later gap is the time to produce
-    one more token. With use_cache=False this is the baseline: each step
-    re-runs the entire sequence so far, so the gaps grow with context.
-    """
-    cache = (_C.KVCache(config.n_layers, config.max_seq_len, config.n_kv_heads,
-                        config.head_dim) if use_cache else None)
-    context = list(prompt)
-
-    start = time.perf_counter()
-    logits = model.forward(np.array(context, dtype=np.int32), 0, cache)
-    next_token = int(np.argmax(logits[-1]))
-    ttft = time.perf_counter() - start
-
-    gaps = []
-    for step in range(num_new_tokens - 1):
-        context.append(next_token)
-        start = time.perf_counter()
-        if use_cache:
-            logits = model.forward(np.array([next_token], dtype=np.int32),
-                                   len(context) - 1, cache)
-        else:
-            logits = model.forward(np.array(context, dtype=np.int32))
-        next_token = int(np.argmax(logits[-1]))
-        gaps.append(time.perf_counter() - start)
-    return ttft, gaps
-
-
-def bench_latency(num_trials: int = 20, prompt_len: int = 32,
-                  num_new_tokens: int = 33, warmup: int = 3) -> dict:
-    """Time to first token (TTFT) and inter-token latency (ITL), p50 and p99,
-    for the KV-cached path and for the no-cache baseline. Same model, same
-    seeded prompts, same token counts, so the two columns differ only in
-    whether the cache is used. One warmup round is dropped so first-call
-    costs don't land in the percentiles.
-    """
-    config = _toy_config()
-    model = _C.Model.load_random(config, SEED)
-    rng = np.random.default_rng(SEED)
-    prompts = [[int(t) for t in rng.integers(0, config.vocab_size, prompt_len)]
-               for _ in range(warmup + num_trials)]
-
-    out = {"prompt_len": prompt_len, "new_tokens": num_new_tokens,
-           "trials": num_trials}
-    for name, use_cache in (("kv_cache", True), ("no_cache_baseline", False)):
-        ttfts, gaps = [], []
-        for i, prompt in enumerate(prompts):
-            ttft, g = _generate_with_timing(model, config, prompt,
-                                            num_new_tokens, use_cache)
-            if i >= warmup:
-                ttfts.append(ttft)
-                gaps.extend(g)
-        out[name] = {
-            "ttft_p50_ms": _percentile(ttfts, 50) * 1000,
-            "ttft_p99_ms": _percentile(ttfts, 99) * 1000,
-            "itl_p50_ms": _percentile(gaps, 50) * 1000,
-            "itl_p99_ms": _percentile(gaps, 99) * 1000,
-        }
-    return out
-
-
-def _peak_rss_mb() -> float:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # macOS reports bytes, Linux reports kilobytes.
-    return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
-
-
-def bench_memory(max_seq_len: int = 256) -> dict:
-    """KV cache memory is exact arithmetic from the model shape (FP32 K and V
-    for every layer), so it is reported per token and per full-length
-    sequence. Peak process memory is measured, before and after a full
-    cached generation, to show what the cache costs in practice.
-    """
-    config = _toy_config(max_seq_len=max_seq_len)
-    bytes_per_token = 2 * config.n_layers * config.n_kv_heads * config.head_dim * 4
-    rss_before = _peak_rss_mb()
-
-    model = _C.Model.load_random(config, SEED)
-    rng = np.random.default_rng(SEED)
-    prompt = [int(t) for t in rng.integers(0, config.vocab_size, 32)]
-    _generate_with_timing(model, config, prompt, max_seq_len - len(prompt), True)
-
-    return {
-        "kv_bytes_per_token": bytes_per_token,
-        "kv_bytes_per_full_sequence": bytes_per_token * max_seq_len,
-        "peak_rss_mb_before": rss_before,
-        "peak_rss_mb_after_full_generation": _peak_rss_mb(),
-    }
-
-
-CONCURRENCY_LIMITS = [
-    "The API serves one request at a time; concurrent requests queue behind a lock.",
-    "There is no batching across requests, so throughput does not rise with load.",
-    "Latency numbers above are single-request numbers on CPU with a small random model.",
-    "The GPU path owns one device-resident KV cache, which is why it is single-request.",
-]
-
-
-def _environment() -> dict:
-    return {"python": platform.python_version(), "machine": platform.machine(),
-            "system": platform.platform(), "processor": platform.processor(),
-            "seed": SEED}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--json", help="also write all results to this file")
+    parser.add_argument("--json", help="also write the results to this file")
     args = parser.parse_args()
 
-    results: dict[str, Any] = {"environment": _environment()}
-    print("=" * 70)
-    print("Kiln benchmarks -- CPU, toy (untrained) model, fixed seed", SEED)
-    print("=" * 70)
-
-    print("\n-- TTFT / inter-token latency: KV cache vs no-cache baseline --")
-    results["latency"] = bench_latency()
-    print(json.dumps(results["latency"], indent=2))
-
+    print("Kiln benchmark -- CPU, toy (untrained) model, fixed seed", SEED)
     print("\n-- naive (no cache) vs KV cache: throughput --")
-    results["naive_vs_kv_cache"] = bench_naive_vs_kv_cache()
-    print(results["naive_vs_kv_cache"])
-
-    print("\n-- memory: KV cache size and peak process memory --")
-    results["memory"] = bench_memory()
-    print(results["memory"])
-
-    print("\n-- INT8 quantization: memory and accuracy --")
-    results["int8"] = bench_int8_memory_and_accuracy()
-    print(results["int8"])
-
-    results["concurrency_limits"] = CONCURRENCY_LIMITS
-    print("\n-- concurrency limits --")
-    for line in CONCURRENCY_LIMITS:
-        print(" *", line)
+    result = bench_naive_vs_kv_cache()
+    print(result)
 
     if args.json:
         with open(args.json, "w") as f:
-            json.dump(results, f, indent=2)
+            json.dump(result, f, indent=2)

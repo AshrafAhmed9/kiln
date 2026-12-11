@@ -17,18 +17,6 @@ void QuantizeInt8PerChannel(const float* weights, int64_t rows, int64_t cols,
 void DequantizeInt8PerChannel(const int8_t* quantized, const float* scales,
                               int64_t rows, int64_t cols, float* out_weights);
 
-// INT4 quantization: whole numbers from -7 to 7, two packed into each byte.
-// Each group of `group_size` weights in a row gets its own scale (smaller
-// groups are more precise but need more scales). group_size must be even
-// and divide the row length.
-void QuantizeInt4GroupWise(const float* weights, int64_t rows, int64_t cols,
-                           int64_t group_size, uint8_t* out_packed,
-                           float* out_scales);
-
-void DequantizeInt4GroupWise(const uint8_t* packed, const float* scales,
-                             int64_t rows, int64_t cols, int64_t group_size,
-                             float* out_weights);
-
 // Matrix multiply on INT8 numbers: C[M,N] = A[M,K] * B^T, where B is [N,K].
 //
 // The products are added up as whole numbers (INT32, so nothing overflows),

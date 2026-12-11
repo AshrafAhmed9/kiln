@@ -21,12 +21,10 @@ assuming it works.
 | Byte-pair-encoding tokenizer | `csrc/tokenizer/` |
 | Forward pass: attention, RMSNorm, SwiGLU, RoPE, sampling | `csrc/executor/` |
 | KV cache: contiguous, and paged with shared prefixes | `csrc/kv/` |
-| INT8/INT4 quantization | `csrc/quant/` |
-| LoRA: train an adapter, merge it into the weights | `tools/train_lora.py`, `tools/merge_lora_adapter.py`, `csrc/executor/lora.*` |
-| CUDA kernels: attention, RMSNorm, RoPE, sampler, INT8 GEMM + dequant | `csrc/kernels/cuda/` |
+| INT8 quantization | `csrc/quant/` |
+| CUDA kernels: attention, RMSNorm, RoPE, INT8 GEMM + dequant | `csrc/kernels/cuda/` |
 | OpenAI-compatible API | `kiln_py/api/` |
-| Hugging Face comparison | `tools/hf_parity.py`, `tools/tokenizer_conformance.py` |
-| Perplexity scoring | `kiln_py/eval/perplexity.py` |
+| Hugging Face comparison | `tools/hf_parity.py` |
 
 GEMM goes through cuBLAS on purpose; writing a faster one by hand isn't a good
 use of time. The INT8 path uses cuBLAS integer matmul plus a custom dequantize
@@ -39,8 +37,9 @@ a GeForce GTX 1660 Ti: 219.2, 231.4 and 230.8 tok/s over 200-token runs
 (wall-clock, including HTTP). One request at a time.
 
 **Matches Hugging Face.** Final-logit difference against Hugging Face on 10
-prompts is about 6×10⁻⁵ for both `SmolLM2-135M` and `SmolLM2-360M`. That's
-FP32-vs-BF16 rounding.
+prompts is about 6×10⁻⁵ for both `SmolLM2-135M` and `SmolLM2-360M`. Both
+sides compute in FP32, and the gap comes from the two doing their additions
+in a different order.
 
 **INT8 GEMM: 1.60× faster than FP32** on the same GPU
 (`kiln_int8_gemm_cuda_benchmark`: 0.489 ms vs 0.305 ms). This card has no INT8
@@ -52,15 +51,8 @@ randomly initialized model, so it measures speed, not quality):
 | Optimization | Result |
 |---|---|
 | KV cache vs recomputing every step | 11.2× faster decode |
-| INT8 weights | 3.76× smaller, MSE 3.5×10⁻⁵ |
 
-Latency, same model and fixed seed, p50 (the script prints p99 too, and
-`--json FILE` saves everything): time to first token is about 1.7 ms with or
-without the cache. Inter-token latency is about 0.06 ms with the cache and
-about 2.6 ms for the no-cache baseline, because the baseline re-runs the whole
-sequence every step. KV cache cost is 1,024 bytes per token for this model.
-
-Both rows are timed runs. The paged KV cache (copy-on-write prefix sharing) is
+The row is a timed run. The paged KV cache (copy-on-write prefix sharing) is
 covered by unit tests in `tests/cpp/kv/`, not by a benchmark.
 
 ## Limits
@@ -102,8 +94,8 @@ Compare against Hugging Face: `pip install -e '.[oracle]'`, then
 csrc/      C++/CUDA
 kiln_py/   Python API and runtime
 tests/     cpp/ (GoogleTest), py/ (pytest)
-tools/     Hugging Face comparison, LoRA training and merging, quantizer cross-check
-bench/     benchmarks (CPU script, and a GPU INT8 vs FP32 test)
+tools/     Hugging Face comparison
+bench/     benchmarks (CPU KV cache script, and a GPU INT8 vs FP32 test)
 assets/    the architecture diagram
 demo.sh    runs everything in one command
 ```

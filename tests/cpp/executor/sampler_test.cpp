@@ -18,7 +18,7 @@ TEST(Sampler, ZeroTemperatureIsGreedy) {
   config.temperature = 0.0f;
   std::mt19937 rng(42);
 
-  int32_t result = Sample(logits, 4, config, /*previous_tokens=*/{}, rng);
+  int32_t result = Sample(logits, 4, config, rng);
   EXPECT_EQ(result, 1);
 }
 
@@ -33,7 +33,7 @@ TEST(Sampler, TopKOneAlwaysPicksBestWord) {
   std::mt19937 rng(7);
 
   for (int i = 0; i < 10; ++i) {
-    int32_t result = Sample(logits, 4, config, {}, rng);
+    int32_t result = Sample(logits, 4, config, rng);
     EXPECT_EQ(result, 1);
   }
 }
@@ -48,8 +48,8 @@ TEST(Sampler, SameSeedGivesSameResult) {
 
   std::mt19937 rng_a(123);
   std::mt19937 rng_b(123);
-  int32_t result_a = Sample(logits, 4, config, {}, rng_a);
-  int32_t result_b = Sample(logits, 4, config, {}, rng_b);
+  int32_t result_a = Sample(logits, 4, config, rng_a);
+  int32_t result_b = Sample(logits, 4, config, rng_b);
 
   EXPECT_EQ(result_a, result_b);
 }

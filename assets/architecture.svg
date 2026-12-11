@@ -98,13 +98,13 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <text x="591" y="312" class="ct">GPU kernels</text>
 <text x="591" y="336" class="cd">Hand-written CUDA</text>
 <text x="591" y="353" class="cd">for attention, norm,</text>
-<text x="591" y="370" class="cd">RoPE and sampling;</text>
+<text x="591" y="370" class="cd">and RoPE;</text>
 <text x="591" y="387" class="cd">cuBLAS for matmul</text>
 <text x="591" y="424" class="pth">csrc/kernels</text></g>
 <g class="sub" style="animation-delay:8.5s"><rect x="758" y="284" width="168" height="150" rx="10" fill="#ffffff" stroke="#e9d5ff" filter="url(#sh)"/>
 <text x="772" y="312" class="ct">Quantization</text>
-<text x="772" y="336" class="cd">INT8 / INT4 weights:</text>
-<text x="772" y="353" class="cd">3.8× smaller, and</text>
+<text x="772" y="336" class="cd">INT8 weights:</text>
+<text x="772" y="353" class="cd">1 byte per weight,</text>
 <text x="772" y="370" class="cd">INT8 matmul is 1.6×</text>
 <text x="772" y="387" class="cd">faster than FP32</text>
 <text x="772" y="424" class="pth">csrc/quant</text></g>

@@ -1,7 +1,6 @@
 #pragma once
 #include <cstdint>
 #include <random>
-#include <vector>
 
 namespace kiln {
 
@@ -16,8 +15,6 @@ struct SamplerConfig {
   float top_p = 1.0f;  // if < 1, only consider the smallest set of top words
                        // whose probabilities add up to at least top_p (this is
                        // "nucleus sampling")
-  float repetition_penalty =
-      1.0f;  // > 1 makes already-used words less likely to repeat
 };
 
 // Returns the single highest-scoring word ("greedy" decoding).
@@ -26,7 +23,6 @@ int32_t GreedyArgmax(const float* logits, int64_t vocab_size);
 // Picks one word using the settings above. The same rng state always gives
 // the same word, so a run can be repeated exactly.
 int32_t Sample(const float* logits, int64_t vocab_size,
-               const SamplerConfig& config,
-               const std::vector<int32_t>& previous_tokens, std::mt19937& rng);
+               const SamplerConfig& config, std::mt19937& rng);
 
 }  // namespace kiln

@@ -5,7 +5,7 @@
 #   1. Builds the C++ engine and the Python extension
 #   2. Runs the C++ tests
 #   3. Runs the Python tests
-#   4. Runs the CPU benchmarks (KV cache speedup, latency, memory, INT8)
+#   4. Runs the CPU benchmark (KV cache speedup)
 #   5. Starts the web API, asks it for text, then stops it
 #   6. Compares Kiln's output to Hugging Face, and runs the GPU benchmark if
 #      this machine has a CUDA build
@@ -57,14 +57,14 @@ fi
 }
 note "Build OK."
 
-step "2/6  C++ tests (tokenizer, forward pass, KV cache, paged cache, INT8, LoRA)"
+step "2/6  C++ tests (tokenizer, forward pass, KV cache, paged cache, INT8)"
 ctest --test-dir build --output-on-failure | tail -4
 
-step "3/6  Python tests (API, CUDA runtime, LoRA binding, quantization)"
+step "3/6  Python tests (API, CUDA runtime, hidden states)"
 # The tests use the small toy model, whatever checkpoint is configured.
 env -u KILN_CHECKPOINT_DIR -u KILN_DEVICE "$PY" -m pytest tests/py -q 2>&1 | tail -2
 
-step "4/6  Benchmarks: KV cache vs no cache, latency, memory, INT8"
+step "4/6  Benchmark: KV cache vs no cache"
 "$PY" bench/run_benchmarks.py
 
 step "5/6  Serve over HTTP and ask it for text"

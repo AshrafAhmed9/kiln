@@ -7,7 +7,6 @@
 
 #include "executor/attention.h"
 #include "executor/gemm.h"
-#include "executor/lora.h"
 #include "executor/rmsnorm.h"
 #include "executor/rope.h"
 #include "executor/swiglu.h"
@@ -196,41 +195,6 @@ void Model::Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
           config_.rms_eps);
   GemmBT(normed.data(), lm_head.data(), out_logits, seq_len, d,
          config_.vocab_size);
-}
-
-void Model::MergeLoraIntoLayer(int64_t layer_idx, const std::string& which,
-                               const float* lora_a, const float* lora_b,
-                               int64_t rank, float scale) {
-  LayerWeights& layer = layers[layer_idx];
-  int64_t d = config_.hidden_size;
-  int64_t q_dim = config_.n_heads * config_.head_dim;
-  int64_t kv_dim = config_.n_kv_heads * config_.head_dim;
-
-  // Every weight matrix is stored [out_features, in_features], so merging
-  // is the same operation for each one. Only the shape differs.
-  if (which == "wq") {
-    MergeLoraAdapter(layer.wq.data(), lora_a, lora_b, q_dim, d, rank, scale);
-  } else if (which == "wk") {
-    MergeLoraAdapter(layer.wk.data(), lora_a, lora_b, kv_dim, d, rank, scale);
-  } else if (which == "wv") {
-    MergeLoraAdapter(layer.wv.data(), lora_a, lora_b, kv_dim, d, rank, scale);
-  } else if (which == "wo") {
-    MergeLoraAdapter(layer.wo.data(), lora_a, lora_b, d, q_dim, rank, scale);
-  } else if (which == "w_gate") {
-    MergeLoraAdapter(layer.w_gate.data(), lora_a, lora_b, config_.ffn_hidden, d,
-                     rank, scale);
-  } else if (which == "w_up") {
-    MergeLoraAdapter(layer.w_up.data(), lora_a, lora_b, config_.ffn_hidden, d,
-                     rank, scale);
-  } else if (which == "w_down") {
-    MergeLoraAdapter(layer.w_down.data(), lora_a, lora_b, d, config_.ffn_hidden,
-                     rank, scale);
-  } else {
-    throw std::invalid_argument(
-        "Model::MergeLoraIntoLayer: unknown matrix "
-        "name '" +
-        which + "'");
-  }
 }
 
 }  // namespace kiln

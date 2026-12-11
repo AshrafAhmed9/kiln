@@ -36,7 +36,7 @@ def generate_stream(model, tokenizer, prompt: str, max_new_tokens: int,
 
     for step in range(max_new_tokens):
         # The last row holds the scores for what comes next.
-        next_token = _C.sample(logits[-1], sampler_config, all_tokens, seed + step)
+        next_token = _C.sample(logits[-1], sampler_config, seed + step)
         all_tokens.append(next_token)
         yield next_token
 

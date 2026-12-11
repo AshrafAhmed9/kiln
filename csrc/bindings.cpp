@@ -14,7 +14,6 @@
 #endif
 #include "executor/sampler.h"
 #include "kv/kv_cache.h"
-#include "quant/quantize.h"
 #include "tokenizer/bpe.h"
 
 namespace py = pybind11;
@@ -63,20 +62,6 @@ py::list ModelForwardHiddenStates(const Model& model,
   return out;
 }
 
-void ModelMergeLoraIntoLayer(Model& model, int64_t layer_idx,
-                             const std::string& which,
-                             ContiguousFloatArray lora_a,
-                             ContiguousFloatArray lora_b, float scale) {
-  auto a = lora_a.request();
-  auto b = lora_b.request();
-  if (a.ndim != 2 || b.ndim != 2 || a.shape[0] != b.shape[1]) {
-    throw std::invalid_argument(
-        "LoRA arrays must be A[rank, in] and B[out, rank]");
-  }
-  model.MergeLoraIntoLayer(layer_idx, which, static_cast<const float*>(a.ptr),
-                           static_cast<const float*>(b.ptr), a.shape[0], scale);
-}
-
 #ifdef KILN_BUILD_CUDA
 py::array_t<float> CudaModelForward(const CudaModel& model,
                                     ContiguousInt32Array tokens,
@@ -109,29 +94,10 @@ py::bytes DecodeToBytes(const BpeTokenizer& tokenizer,
 }
 
 int32_t SampleFromLogits(ContiguousFloatArray logits,
-                         const SamplerConfig& config,
-                         const std::vector<int32_t>& previous_tokens,
-                         uint32_t seed) {
+                         const SamplerConfig& config, uint32_t seed) {
   auto buf = logits.request();
   std::mt19937 rng(seed);
-  return Sample(static_cast<const float*>(buf.ptr), buf.shape[0], config,
-                previous_tokens, rng);
-}
-
-// Wraps QuantizeInt8PerChannel for Python: takes a 2D numpy array and
-// returns (int8 values, per-row scales). tests/py/test_quantize.py compares
-// it with the separate Python version in tools/quantize_ref.py.
-py::tuple QuantizeInt8PerChannelPy(ContiguousFloatArray weights) {
-  auto buf = weights.request();
-  int64_t rows = buf.shape[0];
-  int64_t cols = buf.shape[1];
-
-  py::array_t<int8_t> quantized({rows, cols});
-  py::array_t<float> scales(rows);
-  QuantizeInt8PerChannel(static_cast<const float*>(buf.ptr), rows, cols,
-                         static_cast<int8_t*>(quantized.request().ptr),
-                         static_cast<float*>(scales.request().ptr));
-  return py::make_tuple(quantized, scales);
+  return Sample(static_cast<const float*>(buf.ptr), buf.shape[0], config, rng);
 }
 
 }  // namespace kiln
@@ -161,9 +127,6 @@ PYBIND11_MODULE(_C, m) {
            py::arg("start_pos") = 0, py::arg("cache") = nullptr)
       .def("forward_hidden_states", &kiln::ModelForwardHiddenStates,
            py::arg("tokens"))
-      .def("merge_lora_into_layer", &kiln::ModelMergeLoraIntoLayer,
-           py::arg("layer_idx"), py::arg("which"), py::arg("lora_a"),
-           py::arg("lora_b"), py::arg("scale"))
       .def_property_readonly("config", &kiln::Model::config);
 
 #ifdef KILN_BUILD_CUDA
@@ -198,18 +161,13 @@ PYBIND11_MODULE(_C, m) {
       .def(py::init<>())
       .def_readwrite("temperature", &kiln::SamplerConfig::temperature)
       .def_readwrite("top_k", &kiln::SamplerConfig::top_k)
-      .def_readwrite("top_p", &kiln::SamplerConfig::top_p)
-      .def_readwrite("repetition_penalty",
-                     &kiln::SamplerConfig::repetition_penalty);
+      .def_readwrite("top_p", &kiln::SamplerConfig::top_p);
 
   m.def("sample", &kiln::SampleFromLogits, py::arg("logits"), py::arg("config"),
-        py::arg("previous_tokens"), py::arg("seed"));
+        py::arg("seed"));
 
   py::class_<kiln::BpeTokenizer>(m, "BpeTokenizer")
       .def_static("load", &kiln::BpeTokenizer::Load)
       .def("encode", &kiln::BpeTokenizer::Encode)
       .def("decode", &kiln::DecodeToBytes);
-
-  m.def("quantize_int8_per_channel", &kiln::QuantizeInt8PerChannelPy,
-        py::arg("weights"));
 }

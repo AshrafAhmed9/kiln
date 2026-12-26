@@ -126,6 +126,13 @@ bias-free Llama layers, standard RoPE and SiLU. It generates to the requested
 token limit. The PyTorch CUDA option (`torch-cuda`, benchmark device `cuda`)
 hasn't been tested on NVIDIA hardware.
 
+### Can a long prompt stall another stream?
+
+In a [two-request HTTP experiment](bench/stream-overlap.md) on the M5,
+splitting a 512-token prompt into chunks of 64 cut the ongoing stream's
+median worst pause from 72 to 23 ms. The new request waited 183 ms for
+its first token instead of 89 ms.
+
 ## Limits
 
 - The native CPU and CUDA paths still serve one request at a time.

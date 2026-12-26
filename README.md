@@ -1,9 +1,9 @@
 # Kiln
 
-An LLM inference engine written from scratch. It loads a model's raw weights,
-runs the forward pass in C++ (with hand-written CUDA kernels for the GPU), and
-serves text completions over an OpenAI-compatible HTTP API. Python handles the
-web layer; C++/CUDA does the math.
+Kiln serves text completions over an OpenAI-compatible HTTP API. The native
+engine loads raw weights and runs inference in C++ with optional CUDA kernels.
+A separate PyTorch backend batches requests on Apple Metal or CUDA and uses
+Kiln's C++ tokenizer and sampler.
 
 It's a learning project, not a production system. The goal was to build each
 layer of an inference stack myself and check it against a reference instead of
@@ -83,12 +83,52 @@ It checks every sequence's final logits against the independent run and
 verifies that releasing all sequences returns every block. It prints median
 CPU time over nine runs after a warmup, including prefix processing and
 forks. The model tests also compare each step against full recomputation.
-The benchmark assumes the common prefix is known. The GPU HTTP server
-still handles one request at a time.
+The benchmark assumes the common prefix is known. The GPU batcher uses
+private slots and does not share prefixes.
+
+### When should the next request start?
+
+A fixed batch waits for its slowest request before admitting more work.
+Continuous batching fills each free slot at the next step. Each active
+request processes one prompt chunk or generates one token per step.
+
+On an Apple M5 with SmolLM2-135M-Instruct in FP32, eight requests arrived
+together. All three modes produced the same 160 greedy output tokens.
+
+| Admission policy | Steps | Output tokens/s | Median first token | Longest token gap |
+| --- | ---: | ---: | ---: | ---: |
+| Serial | 163 | 79.6 | 867 ms | 17.8 ms |
+| Fixed groups of four | 64 | 196.6 | 224 ms | 14.1 ms |
+| Continuous, four slots | 57 | 219.2 | 80 ms | 14.6 ms |
+
+These are [medians over six runs](bench/results/m5-smollm2-135m.jsonl)
+after one warmup per policy, rotating the order. Each run measures first
+token times from burst arrival and the largest gap within any response.
+The clock includes queueing, GPU inference, logits transfer and CPU sampling.
+It excludes model loading, tokenization and HTTP. Prompts were only 4 to 11
+tokens long. Refilling slots improved throughput by 11.5% over fixed groups
+on this burst, with little change in the longest gap.
+
+To reproduce with checkpoint revision `12fd25f77366fa6b3b4b768ec3050bf629380bac`,
+set `CKPT` to its local directory and use the build dependencies below.
+
+```bash
+pip install -e '.[dev,batch]'
+export PYTORCH_ENABLE_MPS_FALLBACK=0
+PYTHONPATH=. python bench/continuous.py "$CKPT" --device mps
+KILN_BATCH_TEST_CHECKPOINT="$CKPT" KILN_BATCH_TEST_DEVICE=mps python -m pytest tests/py/test_gpu_batch.py
+KILN_CHECKPOINT_DIR="$CKPT" KILN_DEVICE=torch-mps KILN_BATCH_SIZE=4 KILN_CONTEXT=256 KILN_CHUNK_SIZE=8 uvicorn kiln_py.api.app:app
+```
+
+The server defaults to four slots, 2,048 positions per slot and 32 tokens
+per prompt chunk. The batcher expects a single model.safetensors file,
+bias-free Llama layers, standard RoPE and SiLU. It generates to the requested
+token limit. The PyTorch CUDA option (`torch-cuda`, benchmark device `cuda`)
+hasn't been tested on NVIDIA hardware.
 
 ## Limits
 
-- The API serves one request at a time. There is no batching across requests.
+- The native CPU and CUDA paths still serve one request at a time.
 - No multi-GPU support.
 - Not deployed, no real users.
 

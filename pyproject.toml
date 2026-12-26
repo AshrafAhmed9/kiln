@@ -15,8 +15,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "mypy", "clang-format", "httpx"]
+batch = ["torch>=2.5", "safetensors"]
 oracle = ["transformers", "torch", "safetensors"]
 
 [tool.scikit-build]
 cmake.build-type = "Release"
 wheel.packages = ["kiln_py"]
+
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*", "safetensors.*"]
+ignore_missing_imports = true

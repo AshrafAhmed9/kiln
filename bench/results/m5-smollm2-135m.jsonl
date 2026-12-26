@@ -1,0 +1,22 @@
+{"torch": "2.14.1", "device": "mps:0", "prompt_lengths": [5, 10, 5, 10, 7, 4, 11, 4], "output_lengths": [32, 8, 16, 24, 8, 16, 24, 32]}
+{"trial": 1, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 203.21419240202965, "elapsed_s": 0.7873465829761699, "median_first_ms": 216.80683339945972, "longest_gap_ms": 14.342457987368107}
+{"trial": 1, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 220.1062342949727, "elapsed_s": 0.7269217090215534, "median_first_ms": 78.44850048422813, "longest_gap_ms": 14.600625028833747}
+{"trial": 1, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 80.23272335701789, "elapsed_s": 1.9941987920319661, "median_first_ms": 861.9173539918847, "longest_gap_ms": 14.354584040120244}
+{"trial": 2, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 219.96130506450098, "elapsed_s": 0.7274006669176742, "median_first_ms": 80.05433296784759, "longest_gap_ms": 14.427499962039292}
+{"trial": 2, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 79.6491207349664, "elapsed_s": 2.008810624945909, "median_first_ms": 867.8900629747659, "longest_gap_ms": 18.252791953273118}
+{"trial": 2, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 191.0000479183913, "elapsed_s": 0.8376961249159649, "median_first_ms": 224.5185414212756, "longest_gap_ms": 20.39229206275195}
+{"trial": 3, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 79.22817233723761, "elapsed_s": 2.019483666983433, "median_first_ms": 871.2676875293255, "longest_gap_ms": 14.247542014345527}
+{"trial": 3, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 196.8236457177279, "elapsed_s": 0.81291045807302, "median_first_ms": 225.62377102440223, "longest_gap_ms": 13.637874973937869}
+{"trial": 3, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 218.50717027851843, "elapsed_s": 0.732241417048499, "median_first_ms": 79.54518753103912, "longest_gap_ms": 15.754666994325817}
+{"trial": 4, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 196.47378672622406, "elapsed_s": 0.8143579999450594, "median_first_ms": 224.69387500314042, "longest_gap_ms": 13.79466603975743}
+{"trial": 4, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 217.42696385720967, "elapsed_s": 0.7358792909653857, "median_first_ms": 79.59349948214367, "longest_gap_ms": 14.652000041678548}
+{"trial": 4, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 76.31189386550001, "elapsed_s": 2.096658749971539, "median_first_ms": 883.932062482927, "longest_gap_ms": 27.180125005543232}
+{"trial": 5, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 202.73202514184837, "elapsed_s": 0.7892191669670865, "median_first_ms": 88.29304197570309, "longest_gap_ms": 16.39833301305771}
+{"trial": 5, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 79.57822050992098, "elapsed_s": 2.0106003750115633, "median_first_ms": 866.6239164886065, "longest_gap_ms": 17.59699999820441}
+{"trial": 5, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 195.38122854542928, "elapsed_s": 0.8189118329901248, "median_first_ms": 223.2442704262212, "longest_gap_ms": 13.887582928873599}
+{"trial": 6, "mode": "serial", "steps": 163, "peak": 1, "output_tok_s": 82.40872992164189, "elapsed_s": 1.9415418748976663, "median_first_ms": 863.4134999592789, "longest_gap_ms": 17.931082984432578}
+{"trial": 6, "mode": "fixed", "steps": 64, "peak": 4, "output_tok_s": 203.8213639622569, "elapsed_s": 0.7850011249538511, "median_first_ms": 215.28745850082487, "longest_gap_ms": 14.864166965708137}
+{"trial": 6, "mode": "continuous", "steps": 57, "peak": 4, "output_tok_s": 225.06144768706017, "elapsed_s": 0.7109169590985402, "median_first_ms": 76.08575053745881, "longest_gap_ms": 14.210208086296916}
+{"mode": "serial", "median": {"steps": 163.0, "peak": 1.0, "output_tok_s": 79.61367062244369, "elapsed_s": 2.009705499978736, "median_first_ms": 867.2569897316862, "longest_gap_ms": 17.764041491318494}}
+{"mode": "fixed", "median": {"steps": 64.0, "peak": 4.0, "output_tok_s": 196.64871622197597, "elapsed_s": 0.8136342290090397, "median_first_ms": 223.8814059237484, "longest_gap_ms": 14.115020458120853}}
+{"mode": "continuous", "median": {"steps": 57.0, "peak": 4.0, "output_tok_s": 219.2342376715097, "elapsed_s": 0.7298210419830866, "median_first_ms": 79.5693435065914, "longest_gap_ms": 14.626312535256147}}

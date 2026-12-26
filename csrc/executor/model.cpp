@@ -7,6 +7,7 @@
 
 #include "executor/attention.h"
 #include "executor/gemm.h"
+#include "executor/paged_attention.h"
 #include "executor/rmsnorm.h"
 #include "executor/rope.h"
 #include "executor/swiglu.h"
@@ -113,6 +114,27 @@ Model Model::LoadFromSafetensors(const ModelConfig& config,
 void Model::Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
                     KVCache* cache, float* out_logits,
                     std::vector<std::vector<float>>* layer_outputs) const {
+  ForwardImpl(tokens, seq_len, start_pos, cache, nullptr, out_logits,
+              layer_outputs);
+}
+
+void Model::ForwardPagedToken(int32_t token, PagedSequence& sequence,
+                              float* out_logits) const {
+  if (token < 0 || token >= config_.vocab_size)
+    throw std::out_of_range("token outside vocabulary");
+  if (sequence.length() >= config_.max_seq_len)
+    throw std::out_of_range("paged sequence exceeds context length");
+  if (!sequence.cache().MatchesShape(config_.n_layers, config_.n_kv_heads,
+                                     config_.head_dim))
+    throw std::invalid_argument("paged cache shape does not match model");
+  ForwardImpl(&token, 1, sequence.length(), nullptr, &sequence, out_logits,
+              nullptr);
+}
+
+void Model::ForwardImpl(const int32_t* tokens, int64_t seq_len,
+                        int64_t start_pos, KVCache* cache, PagedSequence* paged,
+                        float* out_logits,
+                        std::vector<std::vector<float>>* layer_outputs) const {
   int64_t d = config_.hidden_size;
   int64_t q_dim = config_.n_heads * config_.head_dim;
   int64_t kv_dim = config_.n_kv_heads * config_.head_dim;
@@ -135,6 +157,10 @@ void Model::Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
   std::vector<float> proj(seq_len * d);
   std::vector<float> mlp_out(seq_len * d);
 
+  // One logical slot spans every layer. Forks copy a shared tail only once.
+  std::pair<int64_t, int64_t> slot;
+  if (paged) slot = paged->PrepareWriteSlot();
+
   for (int64_t layer_idx = 0; layer_idx < config_.n_layers; ++layer_idx) {
     const LayerWeights& layer = layers[layer_idx];
 
@@ -151,20 +177,30 @@ void Model::Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
     ApplyRope(k.data(), positions.data(), seq_len, config_.n_kv_heads,
               config_.head_dim, config_.rope_theta);
 
-    // With a cache: append K/V and attend over everything saved. Without:
-    // attend over these tokens only.
-    const float* k_for_attn = k.data();
-    const float* v_for_attn = v.data();
-    int64_t kv_len = seq_len;
-    if (cache != nullptr) {
-      cache->Append(layer_idx, k.data(), v.data(), seq_len);
-      k_for_attn = cache->K(layer_idx);
-      v_for_attn = cache->V(layer_idx);
-      kv_len = cache->length() + seq_len;
+    if (paged) {
+      auto& pool = paged->cache();
+      const int64_t offset = slot.second * kv_dim;
+      std::memcpy(pool.K(layer_idx, slot.first) + offset, k.data(),
+                  kv_dim * sizeof(float));
+      std::memcpy(pool.V(layer_idx, slot.first) + offset, v.data(),
+                  kv_dim * sizeof(float));
+      PagedAttention(q.data(), pool, layer_idx, paged->block_table(),
+                     attn_out.data(), 1, start_pos + 1, config_.n_heads,
+                     config_.n_kv_heads, config_.head_dim, start_pos);
+    } else {
+      const float* k_for_attn = k.data();
+      const float* v_for_attn = v.data();
+      int64_t kv_len = seq_len;
+      if (cache != nullptr) {
+        cache->Append(layer_idx, k.data(), v.data(), seq_len);
+        k_for_attn = cache->K(layer_idx);
+        v_for_attn = cache->V(layer_idx);
+        kv_len = cache->length() + seq_len;
+      }
+      Attention(q.data(), k_for_attn, v_for_attn, attn_out.data(), seq_len,
+                kv_len, config_.n_heads, config_.n_kv_heads, config_.head_dim,
+                start_pos);
     }
-    Attention(q.data(), k_for_attn, v_for_attn, attn_out.data(), seq_len,
-              kv_len, config_.n_heads, config_.n_kv_heads, config_.head_dim,
-              start_pos);
 
     GemmBT(attn_out.data(), layer.wo.data(), proj.data(), seq_len, q_dim, d);
     for (int64_t i = 0; i < seq_len * d; ++i) x[i] += proj[i];  // residual add
@@ -179,6 +215,7 @@ void Model::Forward(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
   }
 
   if (cache != nullptr) cache->Advance(seq_len);
+  if (paged) paged->CommitToken();
 
   RmsNorm(x.data(), final_norm.data(), normed.data(), seq_len, d,
           config_.rms_eps);

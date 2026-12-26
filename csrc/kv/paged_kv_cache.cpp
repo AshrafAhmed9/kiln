@@ -12,6 +12,8 @@ PagedKVCache::PagedKVCache(int64_t n_layers, int64_t num_blocks,
       block_size_(block_size),
       n_kv_heads_(n_kv_heads),
       head_dim_(head_dim) {
+  if (block_size <= 0)
+    throw std::invalid_argument("block size must be positive");
   ref_counts_.assign(num_blocks, 0);
   free_blocks_.reserve(num_blocks);
   for (int64_t i = num_blocks - 1; i >= 0; --i) free_blocks_.push_back(i);

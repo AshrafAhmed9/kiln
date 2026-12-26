@@ -52,8 +52,39 @@ randomly initialized model, so it measures speed, not quality):
 |---|---|
 | KV cache vs recomputing every step | 11.2× faster decode |
 
-The row is a timed run. The paged KV cache (copy-on-write prefix sharing) is
-covered by unit tests in `tests/cpp/kv/`, not by a benchmark.
+### How many cache blocks can eight requests share?
+
+I ran eight 128-token sequences through the C++ CPU model. The baseline
+processes every token independently. The second run computes the common
+prefix once, forks the sequence seven times, then interleaves the eight
+different continuations one token at a time.
+
+| Common prefix (tokens) | Independent blocks | Shared-prefix blocks |
+|---:|---:|---:|
+| 0 | 64 | 64 |
+| 64 | 64 | 36 |
+| 95 | 64 | 29 |
+| 96 | 64 | 22 |
+
+Why does one extra token save seven blocks? Each block holds 16 tokens.
+At 95 tokens the last shared block still has a free slot. When the
+requests diverge, seven need a private copy. At 96 tokens the first six
+blocks stay shared and each request needs two private blocks. That's
+6 + 8 × 2 = 22 occupied blocks. The pool reserves 64 in both runs.
+
+```sh
+cmake -S . -B build-prefix -DCMAKE_BUILD_TYPE=Release -DKILN_BUILD_PYBIND=OFF
+cmake --build build-prefix --target kiln_prefix_benchmark -j 2
+./build-prefix/kiln_prefix_benchmark
+```
+
+The benchmark uses a small randomly initialized two-layer model (seed 42).
+It checks every sequence's final logits against the independent run and
+verifies that releasing all sequences returns every block. It prints median
+CPU time over nine runs after a warmup, including prefix processing and
+forks. The model tests also compare each step against full recomputation.
+The benchmark assumes the common prefix is known. The GPU HTTP server
+still handles one request at a time.
 
 ## Limits
 

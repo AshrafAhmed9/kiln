@@ -9,6 +9,7 @@
 namespace kiln {
 
 class CudaModel;
+class PagedSequence;
 
 // One decoder layer. Every matrix is HF layout [out, in], so GemmBT uses it
 // without a transpose.
@@ -43,10 +44,19 @@ class Model {
                KVCache* cache, float* out_logits,
                std::vector<std::vector<float>>* layer_outputs = nullptr) const;
 
+  // Append a token to a sequence from this model's paged pool and write
+  // vocab_size logits. Fork the sequence to reuse its prefix across requests.
+  void ForwardPagedToken(int32_t token, PagedSequence& sequence,
+                         float* out_logits) const;
+
   const ModelConfig& config() const { return config_; }
 
  private:
   friend class CudaModel;
+
+  void ForwardImpl(const int32_t* tokens, int64_t seq_len, int64_t start_pos,
+                   KVCache* cache, PagedSequence* paged, float* out_logits,
+                   std::vector<std::vector<float>>* layer_outputs) const;
 
   ModelConfig config_;
   std::vector<float> tok_embeddings;  // [vocab_size, dim]

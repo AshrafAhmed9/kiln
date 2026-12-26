@@ -72,6 +72,9 @@ target_link_libraries(kiln_cpp PUBLIC nlohmann_json::nlohmann_json ICU::i18n ICU
 # PIC. Missing it only fails on Linux.
 set_target_properties(kiln_cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+add_executable(kiln_prefix_benchmark EXCLUDE_FROM_ALL bench/prefix_cache.cpp)
+target_link_libraries(kiln_prefix_benchmark PRIVATE kiln_cpp)
+
 if(KILN_BUILD_CUDA)
   if(NOT KILN_CUDA_ARCHITECTURES)
     message(FATAL_ERROR

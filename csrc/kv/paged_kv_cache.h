@@ -1,5 +1,7 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace kiln {
@@ -11,6 +13,10 @@ class PagedKVCache {
  public:
   PagedKVCache(int64_t n_layers, int64_t num_blocks, int64_t block_size,
                int64_t n_kv_heads, int64_t head_dim);
+
+  bool MatchesShape(int64_t layers, int64_t heads, int64_t dim) const {
+    return n_layers_ == layers && n_kv_heads_ == heads && head_dim_ == dim;
+  }
 
   int64_t block_size() const { return block_size_; }
   int64_t num_free_blocks() const { return free_blocks_.size(); }
@@ -62,6 +68,7 @@ class PagedSequence {
   // shared one.
   static PagedSequence Fork(const PagedSequence& parent);
 
+  PagedKVCache& cache() { return *cache_; }
   int64_t length() const { return length_; }
 
   // Returns (block_id, slot) to write the next token into, for every layer.

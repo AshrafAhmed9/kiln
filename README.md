@@ -133,6 +133,11 @@ splitting a 512-token prompt into chunks of 64 cut the ongoing stream's
 median worst pause from 72 to 23 ms. The new request waited 183 ms for
 its first token instead of 89 ms.
 
+The [two-model replication](bench/paired/README.md) tracks the same tokens
+at the server queue and HTTP client. The [llama.cpp comparison](bench/documents/README.md)
+uses a support handoff and a hiring brief arriving at different points in a
+stream. Both studies include raw timestamps and scripts to check the results.
+
 ## Limits
 
 - The native CPU and CUDA paths still serve one request at a time.

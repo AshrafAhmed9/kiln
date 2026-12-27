@@ -1,0 +1,5 @@
+Summarize the following engineering handoff for the incoming support shift.
+
+The export service is back online. At 09:12 the support team noticed that several scheduled exports had finished without sending a download link. The files themselves were intact. A change to the notification worker caused it to treat a temporary response from the mail provider as a successful delivery. We rolled back the worker at 09:38 and replayed the failed notifications. Two accounts still need manual review because the destination addresses changed while the jobs were running.
+
+Please leave the export schedule enabled. Before retrying either account, confirm the current destination with its administrator. Do not attach the file to the support ticket. The on-call engineer will review delivery receipts tomorrow and add a regression test for temporary failures. If the queue grows beyond 100 jobs, page the platform team and include the age of the oldest pending notification.

@@ -21,8 +21,9 @@ TRIGGER = 16
 MODES = [0, 16, 64, 256, 512]
 
 
-async def replay(client, chunk):
-    origin = time.perf_counter()
+async def replay(client, chunk, origin=None):
+    if origin is None:
+        origin = time.perf_counter()
     ready = asyncio.Event()
 
     def ms():
